@@ -31,10 +31,35 @@ console first, with ramoops/pstore as fallback.
 | Camera PMIC | not listed | WL2868C at `0x2f` on `i2c@a98000`, enable GPIO 5 |
 | Other | n/a | Goodix `gf3626` fingerprint reader; Lenovo pen with its own battery |
 
+## RAM map seen by Linux (kernel 7.3.6, `free` reports 14 GiB total)
+
+`System RAM` ranges from `/proc/iomem` on a 16 GB TB520FU:
+
+| Range | Size |
+|---|---|
+| `816e0000-819fffff` | ~3 MiB |
+| `81cf5000-81cfffff` | ~44 KiB |
+| `81f20000-8249ffff` | ~5.5 MiB |
+| `84a00000-86afffff` | 33 MiB |
+| `a1f80000-a1ffffff` | 512 KiB |
+| `a2400000-d4e22fff` | ~812 MiB |
+| `d7c00000-d7ffffff` | 4 MiB |
+| `e1bb0000-f37fffff` | ~284 MiB |
+| `fc800000-ff7fffff` | 48 MiB |
+| `ffe00000-ffffffff` | 2 MiB |
+| `880000000-8af6fffff` | ~759 MiB |
+| `8b0000000-8b8efffff` | ~143 MiB |
+| `8c0000000-bffffffff` | 13 GiB (`0x340000000`) |
+
+The largest contiguous run starts at `0x8c0000000`, the same start address as the TB710FU
+5 GiB window (`0x8C0000000` + `0x140000000`), but it is 13 GiB on this board. These are the
+ranges Linux maps; firmware-held memory that Linux never sees is not shown. The TB710FU
+`owned_memory_size` is derived from that board's 8 GiB map, so it must be recomputed here.
+
 ## Still unknown (needed before a profile can be written)
 
-- Exact RAM layout of a 16 GB TB520FU (the `System RAM` ranges in `/proc/iomem`, and which
-  ranges the firmware reserves). TB710FU's `owned_memory_*` values must not be copied.
+- Which RAM ranges the firmware reserves beyond what Linux sees, and the `owned_memory_*`
+  values for DarwinBoot. TB710FU's values must not be copied (see the RAM map below).
 - UEFI platform package for this board (firmware load addresses, `fd_base`).
 - Which of the shared drivers read the tables above at run time and which hardcode them
   (see the upstream author's answer: per-package headers).
