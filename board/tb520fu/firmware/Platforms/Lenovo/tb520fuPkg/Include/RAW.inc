@@ -56,8 +56,8 @@
     SECTION RAW = Binaries/tb520fu/RawFiles/Panel_boe_amoled_wqhd_dsc_vid.xml
   }
   FILE FREEFORM = FFC5906E-0AFD-4F96-811E-2CDAED3BE3B1 {
-    SECTION UI = "Panel_csot_nt36532_2120_3000_dual_dsc_144hz_vid.xml"
-    SECTION RAW = Binaries/tb520fu/RawFiles/Panel_csot_nt36532_2120_3000_dual_dsc_144hz_vid.xml
+    SECTION UI = "Panel_lapis_tianma_nt36532_dsc_3k_video.xml"
+    SECTION RAW = Binaries/tb520fu/RawFiles/Panel_lapis_tianma_nt36532_dsc_3k_video.xml
   }
   FILE FREEFORM = D51F9431-A349-41D5-9851-6EAC8A3FDA8C {
     SECTION UI = "Panel_divo_P_3_AB781_dsc_cmd.xml"
