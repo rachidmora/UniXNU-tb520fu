@@ -17,3 +17,17 @@ Big window matches the Linux map (0x8c0000000..0xbffffffff). caihong uses a 0xa0
 GPU: qcom,gpu-model = "Adreno750v2". Reserved-memory list (gunyah, aop, smem, mpss, ipa, qseecom ...) is in the stock FDT; full list still to be transcribed.
 
 Status: measured, not yet used by any build.
+
+## Reserved-memory regions (stock FDT, base tree; reg = base, size)
+gunyah_hyp 80000000 e00000 | cpusys_vm 80e00000 400000 | xbl_aop_merged 81a00000 260000 | aop_cmd_db 81c60000 20000
+aop_tme_uefi_merged 81c80000 74000 | chipinfo 81cf4000 1000 | smem 81d00000 200000 | adsp_mhi 81f00000 20000
+pvmfw 824a0000 100000 | global_sync 82600000 100000 | tz_stat 82700000 100000 | qdss 82800000 2000000
+qlink_logging 84800000 200000 | mpss_dsm 86b00000 4900000 | mpss_dsm_2 8b400000 800000 | mpss 8bc00000 f400000
+q6_mpss_dtb 9b000000 80000 | ipa_fw 9b080000 10000 | ipa_gsi 9b090000 a000 | gpu_micro_code 9b09a000 2000
+lost_reg 9b09c000 4000 | spss_region 9b0a0000 1e0000 | spu_tz_shared 9b280000 60000 | spu_modem_shared 9b2e0000 20000
+camera 9b300000 800000 | video 9bb00000 800000 | cvp 9c300000 700000 | cdsp 9ca00000 1400000
+q6_cdsp_dtb 9de00000 80000 | q6_adsp_dtb 9de80000 80000 | adsp_slpi 9df00000 4080000
+tz_merged d8000000 800000 | hwfence_shbuf d4e23000 2dd000 | trust_ui_vm f3800000 4400000 | oem_vm f7c00000 4c00000
+llcc_lpi ff800000 600000 | ramoops a2000000 400000 | cont_splash d5100000 2b00000
+
+Note: stock already defines a 4 MiB ramoops region at 0xa2000000. That is the pstore fallback the TB710FU author suggested for debugging without serial.
