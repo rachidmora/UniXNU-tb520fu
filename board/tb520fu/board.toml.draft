@@ -1,8 +1,9 @@
 # DRAFT, NOT CONSUMED BY THE BUILD (file name ends in .draft).
-# Derived from board.toml (TB710FU) with TB520FU identity and memory values changed.
-# Stage: configuration draft only. No prelink, boot or hardware qualification of any kind.
-# Values tagged [measured] come from board/tb520fu/MEASURED-STOCK.md; [todo] values are still TB710FU's
-# and are known to be wrong or unverified for the TB520FU.
+# Copy of the TB710FU board.toml. Only identity and the RAM window are changed.
+# Every script, package, firmware and boot-arg name still refers to the real TB710FU files on purpose,
+# so nothing here points at a file that does not exist. Replacing them is later work.
+# Stage: configuration draft only. No prelink, boot or hardware qualification.
+# [measured] = from board/tb520fu/MEASURED-STOCK.md; [todo] = still TB710FU's and wrong for TB520FU.
 schema_version = 2
 
 [board]
@@ -10,15 +11,15 @@ name = "tb520fu"
 soc = "SM8650"
 soc_source = "sm8650"
 os_profile = "macos-27.3-26C5035r"
-kit = "tb520fu"
-description = "Lenovo TB520FU: minimal macOS 27 kernel bring-up, storage and hardware boot unqualified"
+kit = "tb710fu"  # [todo] no tb520fu kit exists yet; keep the TB710FU kit name so references resolve
+description = "Lenovo TB520FU (draft): minimal macOS 27 kernel bring-up, storage and hardware boot unqualified"
 example = false
 
 [components]
 include = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot"]
 
 [kernel]
-defconfig = "tb520fu_macos_defconfig"
+defconfig = "tb710fu_macos_defconfig"
 config_fragments = ["arch:configs/common.config", "os:configs/macos.config"]
 patch_series = [
   "arch:patches/xnu/series",
@@ -32,40 +33,40 @@ archives = [
   "build-corecrypto-14.py --namespace",
   "component:ArmDTPlatform",
   "component:ArmCpu",
-  "build-tb520fu-armcpu.py",
+  "build-tb710fu-armcpu.py",
   "build-libpthread-kernel.py",
-  "build-tb520fu-cdc-log.py",
-  "build-tb520fu-macos27-services.py",
-  "build-tb520fu-gop-display.py",
-  "build-tb520fu-a750.py",
-  "build-tb520fu-power.py",
-  "build-tb520fu-otg.py",
-  "build-tb520fu-adsp.py",
-  "build-tb520fu-audio.py",
-  "build-tb520fu-input.py",
-  "build-tb520fu-sensors.py",
-  "build-tb520fu-camera.py",
-  "build-tb520fu-wifi.py",
-  "build-tb520fu-bt.py",
-  "build-tb520fu-iris.py",
-  "build-tb520fu-source-storage-archive.py",
+  "build-tb710fu-cdc-log.py",
+  "build-tb710fu-macos27-services.py",
+  "build-tb710fu-gop-display.py",
+  "build-tb710fu-a750.py",
+  "build-tb710fu-power.py",
+  "build-tb710fu-otg.py",
+  "build-tb710fu-adsp.py",
+  "build-tb710fu-audio.py",
+  "build-tb710fu-input.py",
+  "build-tb710fu-sensors.py",
+  "build-tb710fu-camera.py",
+  "build-tb710fu-wifi.py",
+  "build-tb710fu-bt.py",
+  "build-tb710fu-iris.py",
+  "build-tb710fu-source-storage-archive.py",
 ]
 
 [kernel.prelink]
-tool = "scripts/prelink-tb520fu-kernel.py"
+tool = "scripts/prelink-tb710fu-kernel.py"
 
 [package.defconfig]
-"macos-27.3-26C5035r" = "tb520fu_macos_defconfig"
+"macos-27.3-26C5035r" = "tb710fu_macos_defconfig"
 
 [firmware]
-config = "tb520fu"
-dsc = "Platforms/Lenovo/tb520fuPkg/tb520fu.dsc"
-fd = "Build/tb520fuPkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd"
-preflight = ["scripts/check-tb520fu-firmware.py"]
+config = "tb710fu"
+dsc = "Platforms/Lenovo/tb710fuPkg/tb710fu.dsc"
+fd = "Build/tb710fuPkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd"
+preflight = ["scripts/check-tb710fu-firmware.py"]
 # Binaries is the Project-Silicium/Device-Binaries tree. Only the opt-in
-# TB520FU_ENABLE_UFS build reads it (Binaries/giulia holds the stock Qualcomm
+# TB710FU_ENABLE_UFS build reads it (Binaries/giulia holds the stock Qualcomm
 # DXE set); tools/ci_firmware.py clones it itself for --ufs and creates an
-# empty Binaries/tb520fu for the other variants, so it is deliberately NOT in
+# empty Binaries/tb710fu for the other variants, so it is deliberately NOT in
 # this submodule list (build firmware would otherwise try to re-init it and
 # collide with the materialised directory).
 submodules = ["Common/Mu", "Common/Mu_OEM_Sample", "Silicium-ACPI", "Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl"]
@@ -80,9 +81,9 @@ packages = [
   "{uefi}/Silicium-ACPI", "{uefi}/Silicium-ACPI/Platforms/Lenovo",
   "{uefi}/Silicium-ACPI/Silicon/Qualcomm",
   # Board-named view of the published Qualcomm module set. tools/ci_firmware.py
-  # --ufs creates Binaries/tb520fu from the tracked Binaries/giulia tree before
+  # --ufs creates Binaries/tb710fu from the tracked Binaries/giulia tree before
   # the build; the default gate never references it.
-  "{uefi}/Binaries/tb520fu",
+  "{uefi}/Binaries/tb710fu",
 ]
 
 [firmware.defines]
@@ -91,7 +92,7 @@ DEVICE_MODEL = "0"
 ENABLE_SECUREBOOT = "0"
 MEMORY_PROTECTION = "TRUE"
 SHIP_MODE = "FALSE"
-BUILDID_STRING = "tb520fu-clean-development"
+BUILDID_STRING = "tb710fu-clean-development"
 
 # [userdata] GPT geometry measured on the device in TWRP (sgdisk --print on
 # /dev/block/sda, 4096-byte logical sectors). userdata is partition 14, the
@@ -119,20 +120,20 @@ lba_bytes = 4096
 # /chosen osenvironment + boot-uuid + root-matching.
 #   chip_id          -- Mac17,11 / T6050 identity, confirmed by the user
 #   owned_memory_size -- the DarwinBoot window this board asks for. 5 GiB is the
-#                       largest contiguous System RAM run in the live TB520FU
+#                       largest contiguous System RAM run in the live TB710FU
 #                       device tree (0x8C0000000 + 0x140000000). The rest of
 #                       the 8 GiB is firmware-held, absent from the UEFI map,
 #                       or in the low bank this span cannot manage.
 #   owned_memory_excluded_ranges -- let DarwinBoot describe non-free pages inside
 #                       that window (a firmware allocation, an undescribed gap)
 #                       instead of requiring one 5 GiB free run.
-# Evidence: docs/MEMORY_MAP_8GB.md, scripts/check-tb520fu-memory-map.py
+# Evidence: docs/MEMORY_MAP_8GB.md, scripts/check-tb710fu-memory-map.py
 [payload]
 # The FatFs volume DarwinBoot mounts from vendor_boot. 86 MiB holds the LZMA kernel (~24.2 MiB),
 # the macOS Data seed (~21.8 MiB), the TrustCache (~451 KiB) and future addons while staying
 # inside the vendor_boot partition budget.
 size_mib = 86
-# Canonical macOS 27.3 Desktop boot-args (single source of truth; tools/tb520fu_bootargs.py
+# Canonical macOS 27.3 Desktop boot-args (single source of truth; tools/tb710fu_bootargs.py
 # reads this list so packaging never drops battery, GPU DVFS, 60 Hz vsync, touch, or panic guards).
 kernel_args = [
   "serial=3",
@@ -143,9 +144,9 @@ kernel_args = [
   "vm_compression_limit=524288",
   "native-source-storage=1",
   "native-ufs-root=1",
-  "tb520fu-cdc=1",
+  "tb710fu-cdc=1",
   "kc-segment-release=0",
-  "tb520fu-root-partition=unixnu",
+  "tb710fu-root-partition=unixnu",
   "smp=1",
   "armcpu-edge=1",
   "armcpu-spi-ipi=1",
@@ -163,8 +164,8 @@ kernel_args = [
   "kern.maxvnodes=65536",
   "sched_preemption_disable_debug_mode=0",
   "interrupt-masked-debug-mode=0",
-  "tb520fu-gop=1",
-  "tb520fu-gop-settle=2000",
+  "tb710fu-gop=1",
+  "tb710fu-gop-settle=2000",
   "offline-legacy-gop=1",
   "offline-legacy-validate=1",
   "offline-legacy-transfer=1",
@@ -184,13 +185,13 @@ kernel_args = [
   "adsp=2",
   "audio=4",
   "battery=1",
-  "tb520fu-cpufreq=4",
-  "tb520fu-touch=3",
-  "tb520fu-keys=1",
-  "tb520fu-backlight=2",
+  "tb710fu-cpufreq=4",
+  "tb710fu-touch=3",
+  "tb710fu-keys=1",
+  "tb710fu-backlight=2",
   "diag=1",
   "tum=g",
-  "tb520fu-gop-frame=1",
+  "tb710fu-gop-frame=1",
   "dpu-scanout=2",
   "wifi=5",
   "bt=4",
@@ -207,7 +208,7 @@ artwork-display-gamut = "sRGB"
 ideal-screen-colorspace = "sRGB"
 
 [adt.product.u32]
-# TB520FU panel has no MacBook Pro camera notch; clear inherited Mac17,11 cutout flag.
+# TB710FU panel has no MacBook Pro camera notch; clear inherited Mac17,11 cutout flag.
 partially-occluded-display = 0
 
 [payload.adt]
@@ -216,5 +217,5 @@ chip_id = "0x6050"
 owned_memory_size = "0x340000000"
 owned_memory_excluded_ranges = 64
 owned_memory_outside_ranges = 64
-# [todo] TB710FU values copied below; TB520FU reserved ranges must be derived from MEASURED-STOCK.md
+# [todo] TB710FU values below; derive TB520FU ones from MEASURED-STOCK.md
 owned_memory_outside_reserved = ["0xa6100000:0xf00000", "0xd0000000:0x10000"]

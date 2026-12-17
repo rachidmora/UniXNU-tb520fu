@@ -14,7 +14,7 @@ Source: breezeczz/UniXNU-caihong (board.toml, porting.toml, dts/opd2404.dts), re
 | Backlight | dual KTZ8866 | dual KTZ8866 (0x11, GPIO 82) | driver likely reusable, addresses differ |
 | Audio amps | six AW88261 | six AW88461 | different chip variant, check driver |
 | Wi-Fi/BT | WCN7850 | WCN7850 | yes |
-| Display | dual DSI 3000x2120 | single DSC video 2944x1840 (Tianma NT36532) | new panel config |
+| Display | dual DSI 3000x2120 | bonded dual-DSI DSC video 2944x1840 120 Hz (Tianma or BOE NT36532) | new panel config |
 | Touch/pen | working | NT36523/32 SPI | new driver config |
 | GPU | Adreno 750, NativeMetal | Adreno 750 | yes |
 
