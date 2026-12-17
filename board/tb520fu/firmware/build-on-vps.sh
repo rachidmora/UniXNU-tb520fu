@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# TB520FU UEFI preparation and build on a Linux host. DRAFT: never run to completion.
+# Mirrors UniXNU-caihong scripts/prepare_pad_firmware.py. Stock firmware stays private in $OUT; nothing is flashed.
+# Usage: build-on-vps.sh prepare   (steps 1-6)    |    build-on-vps.sh build   (step 7)
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+MU=${MU:-$HOME/tb/mu}                 # Mu-Silicium at fb4efb37 with submodules
+UNIXNU=${UNIXNU:-$HOME/tb/UniXNU}     # UniXNU 429d337 + DarwinBoot submodule
+SECTIONS=${SECTIONS:-$HOME/tb/sections}   # PadFirmware output
+OUT=${OUT:-$HOME/tb/tb520fu-private}  # private extracted binaries, never committed
+IMG_SHA=${IMG_SHA:-bf4ac490bacf895827c37369fbf0cd08d30ff5b2f52d50ee5da8059a8502a1a3}
+step() { printf '\n== %s\n' "$*"; }
+
+prepare() {
+  step "1 UniXNU source"
+  if [ ! -d "$UNIXNU/.git" ]; then
+    mkdir -p "$UNIXNU" && git -C "$UNIXNU" init -q
+    git -C "$UNIXNU" fetch -q --depth 1 https://github.com/UniXNU/UniXNU 429d337ca53c8f88759710c4daf35bd6ff502f5f
+    git -C "$UNIXNU" checkout -q FETCH_HEAD
+  fi
+  git -C "$UNIXNU" submodule update --init --depth 1 drivers/DarwinBoot
+  test -d "$UNIXNU/drivers/DarwinBoot/DarwinBootPkg" || { echo "DarwinBootPkg missing"; exit 1; }
+
+  step "2 platform and resources into the Mu tree"
+  cp -r "$HERE/Platforms" "$HERE/Resources" "$MU/"
+
+  step "3 DarwinBoot loader and its patches"
+  LOADER="$MU/BoardDarwinBoot"
+  if [ ! -f "$LOADER/.patched" ]; then
+    mkdir -p "$LOADER" && cp -r "$UNIXNU/drivers/DarwinBoot/DarwinBootPkg" "$LOADER/"
+    for p in darwinboot-dxe-console darwinboot-opd2404-window darwinboot-opd2404-log darwinboot-opd2404-handoff \
+             darwinboot-opd2404-watchdog darwinboot-opd2404-ram-aperture darwinboot-opd2404-display-watchdog; do
+      echo "patch $p"; (cd "$LOADER" && patch --batch --forward -p1 -i "$HERE/patches/$p.patch")
+    done
+    touch "$LOADER/.patched"
+  fi
+  cp "$HERE/Platforms/Lenovo/tb520fuPkg/Include/PadHandoffWatchdog.h" "$LOADER/DarwinBootPkg/Driver/PadHandoffWatchdog.h"
+
+  step "4 Mu-Silicium entry and boot shim patches"
+  SEC="$MU/Silicon/Silicium/SiliciumPkg/Sec/Sec.c"
+  if ! grep -q gSecEntryArg0 "$SEC"; then
+    for f in Sec/AArch64/ModuleEntryPoint.S Sec/Sec.c Sec/Sec.inf SiliciumPkg.dec; do sed -i 's/\r$//' "$MU/Silicon/Silicium/SiliciumPkg/$f"; done
+    git -C "$MU" apply "$HERE/patches/mu-entry-fdt.patch"
+  fi
+  grep -q 'FD_SIZE + (_Payload - _Head)' "$MU/BootShim/BootShim.S" || git -C "$MU" apply "$HERE/patches/bootshim-image-size.patch"
+
+  step "5 stock firmware into Binaries/tb520fu (private)"
+  mkdir -p "$OUT"
+  python3 -I "$HERE/import_firmware.py" --uefi "$MU" --sections "$SECTIONS" --out "$OUT" --image-sha256 "$IMG_SHA"
+
+  step "6 workspace link for UniXNU packages"
+  [ -e "$MU/UniXNU" ] || ln -s "$UNIXNU" "$MU/UniXNU"
+  echo "prepared. next: $0 build"
+}
+
+build() {
+  step "7 build"
+  cd "$MU"
+  [ -d .venv ] || python3 -m venv .venv
+  . .venv/bin/activate
+  pip install -q -r pip-requirements.txt
+  python3 build_uefi.py -d tb520fu -r DEBUG 2>&1 | tail -60
+}
+
+case "${1:-}" in prepare) prepare ;; build) build ;; *) echo "usage: $0 prepare|build"; exit 2 ;; esac
