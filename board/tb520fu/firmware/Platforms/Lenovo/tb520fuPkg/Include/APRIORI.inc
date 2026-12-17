@@ -67,7 +67,6 @@ APRIORI DXE {
   INF MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf
 
   INF Binaries/tb520fu/QcomPkg/Drivers/DDRInfoDxe/DDRInfoDxe.inf
-  INF Binaries/tb520fu/QcomPkg/Drivers/OcdtDxe/OplusProject.inf
   INF Binaries/tb520fu/QcomPkg/Drivers/FeatureEnablerDxe/FeatureEnablerDxe.inf
   INF Binaries/tb520fu/QcomPkg/Drivers/PILProxyDxe/PILProxyDxe.inf
   INF Binaries/tb520fu/QcomPkg/Drivers/PILDxe/PILDxe.inf

@@ -95,7 +95,6 @@
   INF Binaries/tb520fu/QcomPkg/Drivers/SSRDxe/SSRDxe.inf
   # Crashes
   # INF Binaries/tb520fu/QcomPkg/Drivers/GLinkDxe/GLinkDxe.inf
-  INF Binaries/tb520fu/QcomPkg/Drivers/OcdtDxe/OplusProject.inf
   INF Binaries/tb520fu/QcomPkg/Drivers/PmicGlinkDxe/PmicGlinkDxe.inf
 !if $(PAD_UFS_BOOT) == 0
   INF Binaries/tb520fu/QcomPkg/Drivers/QcomChargerDxe/QcomChargerDxeLA.inf

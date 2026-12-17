@@ -22,6 +22,8 @@ missing = []
 for ref in sorted(required):
     if ref.startswith("RawFiles/"):
         ok = Path(ref).name in raw
+    elif re.search(r"-section-\d+\.efi$", ref):
+        ok = re.sub(r"-section-\d+\.efi$", ".inf", ref) in modules  # generated copy of a module section
     else:
         ok = ref in modules
     if not ok:
@@ -29,3 +31,17 @@ for ref in sorted(required):
 print(f"required={len(required)} missing={len(missing)}")
 for m in missing:
     print("MISSING:", m)
+
+# FILE GUIDs in RAW.inc must equal the stock FFS GUID of the same file name.
+stock = {}
+for e in doc["modules"]:
+    if e["ui"]:
+        stock.setdefault(e["ui"], set()).add(e["guid"].lower())
+text = (pkg / "Include/RAW.inc").read_text()
+bad = 0
+for guid, ui in re.findall(r'FILE FREEFORM = ([0-9A-Fa-f-]+) \{\s*SECTION UI = "([^"]+)"', text):
+    known = stock.get(ui)
+    if known and guid.lower() not in known:
+        bad += 1
+        print(f"GUID MISMATCH: {ui}: package has {guid.lower()}, stock has {sorted(known)[0]}")
+print(f"guid_mismatches={bad}")
