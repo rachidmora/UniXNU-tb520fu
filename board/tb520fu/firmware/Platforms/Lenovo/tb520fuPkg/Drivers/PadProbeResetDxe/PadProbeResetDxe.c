@@ -864,10 +864,10 @@ DrawPanelPattern (UINTN Base, UINT32 Top, UINT32 Bottom)
 {
   volatile UINT32 *Pixels = (volatile UINT32 *)Base;
   for (UINTN Row = 0; Row < 1840; ++Row) {
-    UINT32 Color = Row < 1060 ? Top : Bottom;
-    for (UINTN Column = 0; Column < 1500; ++Column) {
+    UINT32 Color = Row < 920 ? Top : Bottom;
+    for (UINTN Column = 0; Column < 1472; ++Column) {
       Pixels[Row * 2944 + Column] = Color;
-      Pixels[Row * 2944 + 1500 + Column] = Color | 0xff000000;
+      Pixels[Row * 2944 + 1472 + Column] = Color | 0xff000000;
     }
   }
   WriteBackDataCacheRange ((VOID *)Base, 2944U * 1840U * sizeof (UINT32));
