@@ -213,8 +213,9 @@ partially-occluded-display = 0
 
 [payload.adt]
 chip_id = "0x6050"
-# [measured] largest contiguous System RAM run: 0x8c0000000 + 0x340000000 (13 GiB). Start smaller if DarwinBoot cannot map it.
-owned_memory_size = "0x340000000"
+# [measured] RAM 0x8c0000000..0xbffffffff is 13 GiB. caihong (same 16 GiB layout) splits it at 0xa00000000 and
+# owns the upper 8 GiB (0x200000000) with a booting kernel, so start with that proven value, not the full 13 GiB.
+owned_memory_size = "0x200000000"
 owned_memory_excluded_ranges = 64
 owned_memory_outside_ranges = 64
 # [todo] TB710FU values below; derive TB520FU ones from MEASURED-STOCK.md
