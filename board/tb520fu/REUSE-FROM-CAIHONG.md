@@ -25,6 +25,8 @@ Earlier text said the RAM windows differ. After reading firmware/Platforms/OnePl
 the two tablets turn out to have almost the same physical map. caihong lists 0x8c0000000+0x140000000 and 0xa00000000+0x200000000
 as free RAM, which together are the same 13 GiB range measured on the TB520FU. Its reserved regions (0xd4e23000, 0xf3800000,
 0xf7c00000, 0xff800000, 0x86b00000, 0x82800000 ...) also match the TB520FU stock reserved-memory list. The display reserve is
-0xd5100000 size 0x2b00000 on both. Differences seen so far: caihong keeps 0x82800000..0x847fffff reserved (Android frees it on the
-TB520FU), and TB520FU has free RAM at 0xe1bb0000..0xf37fffff that caihong does not list.
+0xd5100000 size 0x2b00000 on both. Recheck (script comparison against the 22 stock reserved regions): 15 match caihong exactly, 7 are covered by coarser caihong regions
+(HYP, XBL/AOP, PIL). None are missing. The earlier "qdss is freed on TB520FU" remark was wrong: the stock tree reserves it at
+0x82800000 size 0x2000000 exactly like caihong; Android's /proc/iomem only labels it System RAM. The only real difference seen is free RAM at
+0xe1bb0000..0xf37fffff, which the TB520FU lists and caihong does not.
 So caihong's MemoryMapLib is a strong starting point for the TB520FU UEFI package, subject to a full diff.
