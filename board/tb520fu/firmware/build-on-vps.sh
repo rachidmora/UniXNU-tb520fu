@@ -44,6 +44,9 @@ prepare() {
   fi
   grep -q 'FD_SIZE + (_Payload - _Head)' "$MU/BootShim/BootShim.S" || git -C "$MU" apply "$HERE/patches/bootshim-image-size.patch"
 
+  step "4b ramoops console mirror (firmware log readable from Linux after reset)"
+  python3 -I "$HERE/patches/serial-ramoops-mirror.py" "$MU/Silicon/Silicium/SiliciumPkg/Library/FrameBufferSerialPortLib/FrameBufferSerialPortLib.c"
+
   step "5 stock firmware into Binaries/tb520fu (private)"
   mkdir -p "$OUT"
   python3 -I "$HERE/import_firmware.py" --uefi "$MU" --sections "$SECTIONS" --out "$OUT" --image-sha256 "$IMG_SHA"
