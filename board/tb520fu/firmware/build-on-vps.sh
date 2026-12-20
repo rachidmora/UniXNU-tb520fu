@@ -78,6 +78,7 @@ usblog() {
   cp -n "$D" "$D.orig" || true
   sed -i -e 's/DEFINE PAD_PROBE_RESET *= 0/DEFINE PAD_PROBE_RESET         = 1/' \
          -e 's/DEFINE PAD_PROBE_EXCEPTION_RESET *= 0/DEFINE PAD_PROBE_EXCEPTION_RESET = 1/' \
+         -e 's|DEFINE PAD_PROBE_OUTPUT *= .*|DEFINE PAD_PROBE_OUTPUT        = Build/tb520fuPkg|' \
          -e 's/DEFINE PAD_PROBE_USB_LOG *= 0/DEFINE PAD_PROBE_USB_LOG       = 1/' "$D"
   build
   cp "$D.orig" "$D"
