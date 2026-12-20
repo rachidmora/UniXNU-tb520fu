@@ -63,6 +63,14 @@ def main():
     metadata = root_properties(overlay)
     with tempfile.TemporaryDirectory() as d:
         d = Path(d); (d / "base.dtb").write_bytes(base); (d / "o.dtbo").write_bytes(overlay)
+        # This overlay carries two Wi-Fi variants, so some __symbols__ labels hold two paths; libfdt accepts one.
+        names = subprocess.run(["fdtget", "-p", d / "o.dtbo", "/__symbols__"], capture_output=True, text=True, check=True).stdout.split()
+        fixed = 0
+        for name in names:
+            val = subprocess.run(["fdtget", "-t", "s", d / "o.dtbo", "/__symbols__", name], capture_output=True, text=True, check=True).stdout.split()
+            if len(val) > 1:
+                subprocess.run(["fdtput", "-t", "s", d / "o.dtbo", "/__symbols__", name, val[0]], check=True); fixed += 1
+        print(f"overlay labels with several paths reduced to the first: {fixed}")
         subprocess.run(["fdtoverlay", "-i", d / "base.dtb", "-o", d / "c.dtb", d / "o.dtbo"], check=True)
         for name, value in metadata.items():   # selector metadata lives on the DTBO root
             subprocess.run(["fdtput", "-t", "bx", d / "c.dtb", "/", name, *[f"{b:02x}" for b in value]], check=True)
