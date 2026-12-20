@@ -53,6 +53,15 @@ prepare() {
   echo "prepared. next: $0 build"
 }
 
+dtb() {
+  step "DTB from stock vendor_boot + dtbo"
+  command -v fdtoverlay >/dev/null || { echo "install device-tree-compiler (fdtoverlay)"; exit 1; }
+  T=${DTBSRC:-$HOME/tb}
+  for f in vendor_boot dtbo; do [ -f "$T/$f.img" ] || gunzip -kf "$T/$f.img.gz"; done
+  python3 -I "$HERE/compose_dtb.py" --vendor-boot "$T/vendor_boot.img" --dtbo "$T/dtbo.img" \
+    --dtb-idx "${DTB_IDX:-6}" --dtbo-idx "${DTBO_IDX:-37}" --out "$MU/Resources/DTBs/tb520fu.dtb"
+}
+
 build() {
   step "7 build"
   cd "$MU"
@@ -62,4 +71,4 @@ build() {
   python3 build_uefi.py -d tb520fu -r DEBUG 2>&1 | tail -60
 }
 
-case "${1:-}" in prepare) prepare ;; build) build ;; *) echo "usage: $0 prepare|build"; exit 2 ;; esac
+case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; *) echo "usage: $0 prepare|dtb|build"; exit 2 ;; esac
