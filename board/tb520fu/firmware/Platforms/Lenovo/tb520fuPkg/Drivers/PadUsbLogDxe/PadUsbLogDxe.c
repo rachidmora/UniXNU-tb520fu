@@ -60,7 +60,7 @@ STATIC struct { UINT8 Length; UINT8 Type; CHAR16 Text[1]; } mLanguage =
 #define PAD_STRING_DESCRIPTOR(Name, Value) \
   STATIC struct { UINT8 Length; UINT8 Type; CHAR16 Text[sizeof (Value) / sizeof (CHAR16)]; } Name = \
     { sizeof (Value), USB_DESC_TYPE_STRING, Value }
-PAD_STRING_DESCRIPTOR (mProduct, L"OPD2404 UEFI Log");
+PAD_STRING_DESCRIPTOR (mProduct, L"TB520FU UEFI Log");
 PAD_STRING_DESCRIPTOR (mSerial, L"UNIXNUPADDBG001");
 STATIC VOID *mConfigs[] = { &mConfig };
 STATIC USB_STRING_DESCRIPTOR *mStrings[] = {
@@ -193,7 +193,7 @@ PadUsbLogEntry (EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable)
   }
   Log = AllocatePool (LOG_LIMIT);
   if (Log != NULL) {
-    DEBUG ((DEBUG_WARN, "OPD2404 USB: DXE logger and USB device protocols available\n"));
+    DEBUG ((DEBUG_WARN, "TB520FU USB: DXE logger and USB device protocols available\n"));
     Status = Export (Usb, Log, SnapshotLog (Log));
     FreePool (Log);
   } else {

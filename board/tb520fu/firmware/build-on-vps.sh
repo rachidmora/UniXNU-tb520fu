@@ -71,4 +71,17 @@ build() {
   python3 build_uefi.py -d tb520fu -r DEBUG 2>&1 | tail -60
 }
 
-case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; *) echo "usage: $0 prepare|dtb|build"; exit 2 ;; esac
+# Diagnostic image: firmware shows up on the PC as USB 1209:0001, sends its log, then resets the tablet.
+usblog() {
+  step "USB-log diagnostic build"
+  D="$MU/Platforms/Lenovo/tb520fuPkg/tb520fu.dsc"
+  cp -n "$D" "$D.orig" || true
+  sed -i -e 's/DEFINE PAD_PROBE_RESET *= 0/DEFINE PAD_PROBE_RESET         = 1/' \
+         -e 's/DEFINE PAD_PROBE_EXCEPTION_RESET *= 0/DEFINE PAD_PROBE_EXCEPTION_RESET = 1/' \
+         -e 's/DEFINE PAD_PROBE_USB_LOG *= 0/DEFINE PAD_PROBE_USB_LOG       = 1/' "$D"
+  build
+  cp "$D.orig" "$D"
+  ls -l "$MU"/Mu-tb520fu-*.img
+}
+
+case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; usblog) usblog ;; *) echo "usage: $0 prepare|dtb|build|usblog"; exit 2 ;; esac
