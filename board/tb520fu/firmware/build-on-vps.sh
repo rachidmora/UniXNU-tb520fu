@@ -88,4 +88,16 @@ usblog() {
   ls -l "$MU"/Mu-tb520fu-*.img
 }
 
-case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; usblog) usblog ;; *) echo "usage: $0 prepare|dtb|build|usblog"; exit 2 ;; esac
+# Diagnostic image: stock Qualcomm DisplayDxe + our Tianma panel file lights the screen itself, no auto reset.
+native() {
+  step "native-display diagnostic build"
+  D="$MU/Platforms/Lenovo/tb520fuPkg/tb520fu.dsc"
+  cp -n "$D" "$D.orig" || true
+  cp "$D.orig" "$D"
+  sed -i 's/DEFINE PAD_NATIVE_DISPLAY *= 0/DEFINE PAD_NATIVE_DISPLAY      = 1/' "$D"
+  build
+  cp "$D.orig" "$D"
+  ls -l "$MU"/Mu-tb520fu-*.img
+}
+
+case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; usblog) usblog ;; native) native ;; *) echo "usage: $0 prepare|dtb|build|usblog|native"; exit 2 ;; esac
