@@ -78,7 +78,7 @@ build() {
 usblog() {
   step "USB-log diagnostic build"
   D="$MU/Platforms/Lenovo/tb520fuPkg/tb520fu.dsc"
-  cp -n "$D" "$D.orig" || true
+  cp "$D" "$D.orig"   # always back up the fresh copy (a stale backup once hid new switches)
   sed -i -e 's/DEFINE PAD_PROBE_RESET *= 0/DEFINE PAD_PROBE_RESET         = 1/' \
          -e 's/DEFINE PAD_PROBE_EXCEPTION_RESET *= 0/DEFINE PAD_PROBE_EXCEPTION_RESET = 1/' \
          -e 's|DEFINE PAD_PROBE_OUTPUT *= .*|DEFINE PAD_PROBE_OUTPUT        = Build/tb520fuPkg|' \
@@ -92,7 +92,7 @@ usblog() {
 native() {
   step "native-display diagnostic build"
   D="$MU/Platforms/Lenovo/tb520fuPkg/tb520fu.dsc"
-  cp -n "$D" "$D.orig" || true
+  cp "$D" "$D.orig"   # always back up the fresh copy (a stale backup once hid new switches)
   cp "$D.orig" "$D"
   sed -i 's/DEFINE PAD_NATIVE_DISPLAY *= 0/DEFINE PAD_NATIVE_DISPLAY      = 1/' "$D"
   build
@@ -105,7 +105,7 @@ native() {
 rail() {
   step "display-rail-vote diagnostic build"
   D="$MU/Platforms/Lenovo/tb520fuPkg/tb520fu.dsc"
-  cp -n "$D" "$D.orig" || true
+  cp "$D" "$D.orig"   # always back up the fresh copy (a stale backup once hid new switches)
   cp "$D.orig" "$D"
   sed -i -e 's/DEFINE PAD_PROBE_RESET *= 0/DEFINE PAD_PROBE_RESET         = 1/' \
          -e 's/DEFINE PAD_PROBE_HARDWARE_WATCHDOG *= 0/DEFINE PAD_PROBE_HARDWARE_WATCHDOG = 1/' \
@@ -120,7 +120,7 @@ rail() {
 marks() {
   step "stage-marks diagnostic build"
   D="$MU/Platforms/Lenovo/tb520fuPkg/tb520fu.dsc"
-  cp -n "$D" "$D.orig" || true
+  cp "$D" "$D.orig"   # always back up the fresh copy (a stale backup once hid new switches)
   cp "$D.orig" "$D"
   sed -i 's/DEFINE PAD_STAGE_MARKS *= 0/DEFINE PAD_STAGE_MARKS         = 1/' "$D"
   build
@@ -133,7 +133,7 @@ marks() {
 ramdisk() {
   step "minimal open-source-only build (PAD_RAMDISK_ONLY)"
   D="$MU/Platforms/Lenovo/tb520fuPkg/tb520fu.dsc"
-  cp -n "$D" "$D.orig" || true
+  cp "$D" "$D.orig"   # always back up the fresh copy (a stale backup once hid new switches)
   cp "$D.orig" "$D"
   sed -i -e 's/DEFINE PAD_RAMDISK_ONLY *= 0/DEFINE PAD_RAMDISK_ONLY        = 1/' \
          -e "s/DEFINE PAD_STAGE_MARKS *= 0/DEFINE PAD_STAGE_MARKS         = ${MARKS:-1}/" \
