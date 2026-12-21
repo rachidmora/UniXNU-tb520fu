@@ -129,7 +129,7 @@ marks() {
 }
 
 # Minimal image (the TB710FU approach): open-source drivers only, no stock Qualcomm DXE, the bootloader's screen is kept.
-# Includes the on-screen stage marks (MARKS=0 to drop), the PMIC key driver (KEYS=0) and the minimal UFS chain (UFS=0).
+# Includes the on-screen stage marks (MARKS=0 to drop), the PMIC key driver (KEYS=0) and the UFS chain level (UFS=0..8, default 1 -> set UFS=0 to leave it out).
 ramdisk() {
   step "minimal open-source-only build (PAD_RAMDISK_ONLY)"
   D="$MU/Platforms/Lenovo/tb520fuPkg/tb520fu.dsc"
@@ -138,7 +138,7 @@ ramdisk() {
   sed -i -e 's/DEFINE PAD_RAMDISK_ONLY *= 0/DEFINE PAD_RAMDISK_ONLY        = 1/' \
          -e "s/DEFINE PAD_STAGE_MARKS *= 0/DEFINE PAD_STAGE_MARKS         = ${MARKS:-1}/" \
          -e "s/DEFINE PAD_KEYS *= 0/DEFINE PAD_KEYS                = ${KEYS:-1}/" \
-         -e "s/DEFINE PAD_UFS_CHAIN *= 0/DEFINE PAD_UFS_CHAIN           = ${UFS:-1}/" "$D"
+         -e "s/DEFINE PAD_UFS_CHAIN *= 0/DEFINE PAD_UFS_CHAIN           = ${UFS:-0}/" "$D"
   build
   cp "$D.orig" "$D"
   ls -l "$MU"/Mu-tb520fu-*.img
