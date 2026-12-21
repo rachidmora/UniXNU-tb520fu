@@ -24,3 +24,15 @@ Source: breezeczz/UniXNU-caihong, firmware/ (OnePlus Pad, OPD2404, SM8650).
 - uefiplat.cfg holds general settings only (IMEM 0x14680000, 8 CPUs). The memory map is not in this image, so MemoryMapLib.c
   stays caihong's table, cross-checked against the stock FDT reserved-memory list (see MEASURED-STOCK.md)
 - Still never built, never run on hardware
+
+## Milestone: first working UEFI (2026-12-21)
+
+`build-on-vps.sh ramdisk` (PAD_RAMDISK_ONLY=1, open-source EDK2 drivers only, no stock Qualcomm DXE,
+bootloader-lit screen kept) booted with `fastboot boot` on the TB520FU: banner, then the UniXNU boot menu.
+Image sha256 9345c9d9524f52581812245b91e40ed001ba890f9b2182e4f42b17905a80cbb5, nothing written to any partition.
+
+Root cause of the earlier black screen / hang: the first image loaded ~100 stock Qualcomm DXE drivers (copied from the
+OnePlus Pad recipe). The TB710FU port documents the same failure on a Lenovo SM8650 tablet ("all-vendor boot went black")
+and uses open-source drivers only. Lesson: follow the same-vendor, same-SoC reference first.
+
+Not yet verified: touch/keys in the menu, UFS access, payload (macOS) boot, USB in firmware.
