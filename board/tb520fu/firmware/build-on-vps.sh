@@ -100,4 +100,21 @@ native() {
   ls -l "$MU"/Mu-tb520fu-*.img
 }
 
-case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; usblog) usblog ;; native) native ;; *) echo "usage: $0 prepare|dtb|build|usblog|native"; exit 2 ;; esac
+# Diagnostic image: votes the display power rails before ClockDxe can cut them (as the OnePlus Pad firmware does).
+# A 32 s hardware watchdog resets the tablet afterwards, so the screen can be read for about 30 s.
+rail() {
+  step "display-rail-vote diagnostic build"
+  D="$MU/Platforms/Lenovo/tb520fuPkg/tb520fu.dsc"
+  cp -n "$D" "$D.orig" || true
+  cp "$D.orig" "$D"
+  sed -i -e 's/DEFINE PAD_PROBE_RESET *= 0/DEFINE PAD_PROBE_RESET         = 1/' \
+         -e 's/DEFINE PAD_PROBE_HARDWARE_WATCHDOG *= 0/DEFINE PAD_PROBE_HARDWARE_WATCHDOG = 1/' \
+         -e 's/DEFINE PAD_PROBE_HANDOFF_WATCHDOG *= 0/DEFINE PAD_PROBE_HANDOFF_WATCHDOG = 1/' \
+         -e 's/DEFINE PAD_SPLASH_RAIL_VOTE *= 0/DEFINE PAD_SPLASH_RAIL_VOTE    = 1/' \
+         -e 's|DEFINE PAD_PROBE_OUTPUT *= .*|DEFINE PAD_PROBE_OUTPUT        = Build/tb520fuPkg|' "$D"
+  build
+  cp "$D.orig" "$D"
+  ls -l "$MU"/Mu-tb520fu-*.img
+}
+
+case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; usblog) usblog ;; native) native ;; rail) rail ;; *) echo "usage: $0 prepare|dtb|build|usblog|native|rail"; exit 2 ;; esac
