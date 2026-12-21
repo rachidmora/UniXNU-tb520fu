@@ -2094,5 +2094,9 @@ PadProbeResetEntry (EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable)
 #elif PAD_PROBE_HARDWARE_WATCHDOG
   ArmWatchdog (PAD_WDT_BARK_MS, PAD_WDT_BITE_MS);
 #endif
+#if PAD_SPLASH_RAIL_VOTE && !PAD_PROBE_HANDOFF_WATCHDOG
+  // TB520FU: hold the display supply corners before ClockDxe can drop them.
+  ClaimSplashSupplies ();
+#endif
   return EFI_SUCCESS;
 }
