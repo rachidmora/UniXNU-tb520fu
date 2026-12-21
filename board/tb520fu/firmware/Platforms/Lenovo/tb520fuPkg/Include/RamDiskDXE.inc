@@ -30,8 +30,23 @@
   INF MdeModulePkg/Universal/PrintDxe/PrintDxe.inf
   INF MdeModulePkg/Universal/CapsuleRuntimeDxe/CapsuleRuntimeDxe.inf
   INF MdeModulePkg/Universal/HiiDatabaseDxe/HiiDatabaseDxe.inf
+!if $(PAD_KEYS) == 1
+  INF tb520fuPkg/Drivers/Tb520fuKeyInputDxe/Tb520fuKeyInputDxe.inf
+!endif
   INF MdeModulePkg/Universal/BdsDxe/BdsDxe.inf
   INF EmbeddedPkg/SimpleTextInOutSerial/SimpleTextInOutSerial.inf
   INF MdeModulePkg/Universal/Console/ConPlatformDxe/ConPlatformDxe.inf
   INF MdeModulePkg/Universal/Console/ConSplitterDxe/ConSplitterDxe.inf
   INF MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf
+!if $(PAD_UFS_CHAIN) == 1
+  # Minimal stock chain that lets UFSDxe publish the UFS block devices (same list as the TB710FU port).
+  # Deliberately no display, graphics, DAL, SPI/I2C, SDCC, PIL or Tz modules: those blanked the screen.
+  INF Binaries/tb520fu/QcomPkg/Drivers/SmemDxe/SmemDxe.inf
+  INF Binaries/tb520fu/QcomPkg/Drivers/HWIODxe/HWIODxe.inf
+  INF Binaries/tb520fu/QcomPkg/Drivers/CmdDbDxe/CmdDbDxe.inf
+  INF Binaries/tb520fu/QcomPkg/Drivers/PwrUtilsDxe/PwrUtilsDxe.inf
+  INF Binaries/tb520fu/QcomPkg/Drivers/NpaDxe/NpaDxe.inf
+  INF Binaries/tb520fu/QcomPkg/Drivers/RpmhDxe/RpmhDxe.inf
+  INF Binaries/tb520fu/QcomPkg/Drivers/ClockDxe/ClockDxe.inf
+  INF Binaries/tb520fu/QcomPkg/Drivers/UFSDxe/UFSDxe.inf
+!endif
