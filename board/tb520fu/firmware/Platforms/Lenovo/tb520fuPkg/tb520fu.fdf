@@ -131,7 +131,7 @@ READ_LOCK_STATUS   = TRUE
 !if $(PAD_PROBE_USB_LOG) == 1
   INF tb520fuPkg/Drivers/PadUsbLogDxe/PadUsbLogDxe.inf
 !endif
-!if $(PAD_STAGE_MARKS) == 1
+!if $(PAD_STAGE_MARKS) == 1 && $(PAD_RAMDISK_ONLY) == 0
   INF tb520fuPkg/Drivers/PadStageMarkDxe/PadStageMarkDxe.inf
 !endif
   INF DarwinBootPkg/Driver/DarwinBoot.inf
