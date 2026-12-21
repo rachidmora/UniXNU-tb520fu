@@ -14,6 +14,9 @@
 !endif
   INF MdeModulePkg/Universal/ResetSystemRuntimeDxe/ResetSystemRuntimeDxe.inf
   INF SiliciumPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
+!if $(PAD_STAGE_MARKS) == 1
+  INF tb520fuPkg/Drivers/PadStageMarkDxe/PadStageMarkDxe.inf
+!endif
   INF MdeModulePkg/Universal/DevicePathDxe/DevicePathDxe.inf
   INF MdeModulePkg/Universal/Disk/DiskIoDxe/DiskIoDxe.inf
   INF MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf

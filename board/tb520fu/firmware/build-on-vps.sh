@@ -128,4 +128,18 @@ marks() {
   ls -l "$MU"/Mu-tb520fu-*.img
 }
 
-case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; usblog) usblog ;; native) native ;; rail) rail ;; marks) marks ;; *) echo "usage: $0 prepare|dtb|build|usblog|native|rail|marks"; exit 2 ;; esac
+# Minimal image (the TB710FU approach): open-source drivers only, no stock Qualcomm DXE, the bootloader's screen is kept.
+# Includes the on-screen stage marks. Add MARKS=0 to leave them out.
+ramdisk() {
+  step "minimal open-source-only build (PAD_RAMDISK_ONLY)"
+  D="$MU/Platforms/Lenovo/tb520fuPkg/tb520fu.dsc"
+  cp -n "$D" "$D.orig" || true
+  cp "$D.orig" "$D"
+  sed -i -e 's/DEFINE PAD_RAMDISK_ONLY *= 0/DEFINE PAD_RAMDISK_ONLY        = 1/' \
+         -e "s/DEFINE PAD_STAGE_MARKS *= 0/DEFINE PAD_STAGE_MARKS         = ${MARKS:-1}/" "$D"
+  build
+  cp "$D.orig" "$D"
+  ls -l "$MU"/Mu-tb520fu-*.img
+}
+
+case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; usblog) usblog ;; native) native ;; rail) rail ;; marks) marks ;; ramdisk) ramdisk ;; *) echo "usage: $0 prepare|dtb|build|usblog|native|rail|marks|ramdisk"; exit 2 ;; esac
