@@ -113,6 +113,9 @@ APRIORI DXE {
 !else
   INF SiliciumPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
 !endif
+!if $(PAD_STAGE_MARKS) == 1
+  INF tb520fuPkg/Drivers/PadStageMarkDxe/PadStageMarkDxe.inf
+!endif
 
   INF Binaries/tb520fu/QcomPkg/Drivers/LimitsDxe/LimitsDxe.inf
 !if $(USE_CUSTOM_DISPLAY_DRIVER) == 1
