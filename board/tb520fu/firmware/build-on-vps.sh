@@ -116,4 +116,16 @@ rail() {
   ls -l "$MU"/Mu-tb520fu-*.img
 }
 
-case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; usblog) usblog ;; native) native ;; rail) rail ;; *) echo "usage: $0 prepare|dtb|build|usblog|native|rail"; exit 2 ;; esac
+# Diagnostic image: plain firmware plus an on-screen heartbeat bar and stage squares (blue=loaded, red=EndOfDxe, green=BDS).
+marks() {
+  step "stage-marks diagnostic build"
+  D="$MU/Platforms/Lenovo/tb520fuPkg/tb520fu.dsc"
+  cp -n "$D" "$D.orig" || true
+  cp "$D.orig" "$D"
+  sed -i 's/DEFINE PAD_STAGE_MARKS *= 0/DEFINE PAD_STAGE_MARKS         = 1/' "$D"
+  build
+  cp "$D.orig" "$D"
+  ls -l "$MU"/Mu-tb520fu-*.img
+}
+
+case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; usblog) usblog ;; native) native ;; rail) rail ;; marks) marks ;; *) echo "usage: $0 prepare|dtb|build|usblog|native|rail|marks"; exit 2 ;; esac

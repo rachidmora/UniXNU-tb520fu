@@ -43,6 +43,7 @@
   DEFINE PAD_PROBE_UFS_FAT        = 0
   DEFINE PAD_PROBE_XNU_PAGES      = 0
   DEFINE PAD_PROBE_USB_LOG       = 0
+  DEFINE PAD_STAGE_MARKS         = 0
   DEFINE PAD_PROBE_OUTPUT        = Build/tb520fuProbePkg
   DEFINE PAD_RAMDISK_ONLY        = 0
   DEFINE PAD_CHARGER_ADSP        = 0
@@ -175,6 +176,9 @@
 !endif
 !if $(PAD_PROBE_USB_LOG) == 1
   tb520fuPkg/Drivers/PadUsbLogDxe/PadUsbLogDxe.inf
+!endif
+!if $(PAD_STAGE_MARKS) == 1
+  tb520fuPkg/Drivers/PadStageMarkDxe/PadStageMarkDxe.inf
 !endif
   DarwinBootPkg/Driver/DarwinBoot.inf {
     <BuildOptions>

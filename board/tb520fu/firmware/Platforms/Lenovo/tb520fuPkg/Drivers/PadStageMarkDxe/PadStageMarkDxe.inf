@@ -1,0 +1,23 @@
+[Defines]
+  INF_VERSION = 0x00010019
+  BASE_NAME = PadStageMarkDxe
+  FILE_GUID = 5B0C7A52-9D1E-4F3A-8C46-2E7B1D9A3F10
+  MODULE_TYPE = DXE_DRIVER
+  VERSION_STRING = 0.1
+  ENTRY_POINT = PadStageMarkEntry
+[Sources]
+  PadStageMarkDxe.c
+[Packages]
+  MdePkg/MdePkg.dec
+[LibraryClasses]
+  BaseLib
+  DebugLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+[Guids]
+  gEfiEndOfDxeEventGroupGuid
+  gEfiEventReadyToBootGuid
+[Protocols]
+  gEfiGraphicsOutputProtocolGuid
+[Depex]
+  TRUE
