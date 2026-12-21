@@ -1,0 +1,20 @@
+[Defines]
+  INF_VERSION = 0x00010019
+  BASE_NAME = PadProtoProbeDxe
+  FILE_GUID = 7D2A4C18-3B65-4E90-A1F7-6C0E9B5D2A83
+  MODULE_TYPE = DXE_DRIVER
+  VERSION_STRING = 0.1
+  ENTRY_POINT = PadProtoProbeEntry
+[Sources]
+  PadProtoProbeDxe.c
+[Packages]
+  MdePkg/MdePkg.dec
+[LibraryClasses]
+  BaseLib
+  DebugLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+[Protocols]
+  gEfiGraphicsOutputProtocolGuid
+[Depex]
+  gEfiGraphicsOutputProtocolGuid

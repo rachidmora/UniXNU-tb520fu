@@ -138,6 +138,7 @@ ramdisk() {
   sed -i -e 's/DEFINE PAD_RAMDISK_ONLY *= 0/DEFINE PAD_RAMDISK_ONLY        = 1/' \
          -e "s/DEFINE PAD_STAGE_MARKS *= 0/DEFINE PAD_STAGE_MARKS         = ${MARKS:-1}/" \
          -e "s/DEFINE PAD_KEYS *= 0/DEFINE PAD_KEYS                = ${KEYS:-1}/" \
+         -e "s/DEFINE PAD_PROTO_PROBE *= 0/DEFINE PAD_PROTO_PROBE         = ${PROBE:-0}/" \
          -e "s/DEFINE PAD_UFS_CHAIN *= 0/DEFINE PAD_UFS_CHAIN           = ${UFS:-0}/" "$D"
   build
   cp "$D.orig" "$D"

@@ -11,6 +11,9 @@
 !if $(PAD_UFS_CHAIN) >= 3
   INF Binaries/tb520fu/QcomPkg/Drivers/DALSYSDxe/DALSYSDxe.inf
 !endif
+!if $(PAD_PROTO_PROBE) == 1
+  INF tb520fuPkg/Drivers/PadProtoProbeDxe/PadProtoProbeDxe.inf
+!endif
 !if $(PAD_UFS_CHAIN) >= 4
   INF Binaries/tb520fu/QcomPkg/Drivers/HWIODxe/HWIODxe.inf
 !endif

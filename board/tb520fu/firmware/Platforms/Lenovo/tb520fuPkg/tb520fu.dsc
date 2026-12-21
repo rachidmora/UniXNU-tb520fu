@@ -46,6 +46,7 @@
   DEFINE PAD_STAGE_MARKS         = 0
   DEFINE PAD_KEYS                = 0
   DEFINE PAD_UFS_CHAIN           = 0
+  DEFINE PAD_PROTO_PROBE         = 0
   DEFINE PAD_PROBE_OUTPUT        = Build/tb520fuProbePkg
   DEFINE PAD_RAMDISK_ONLY        = 0
   DEFINE PAD_CHARGER_ADSP        = 0
@@ -181,6 +182,9 @@
 !endif
 !if $(PAD_STAGE_MARKS) == 1
   tb520fuPkg/Drivers/PadStageMarkDxe/PadStageMarkDxe.inf
+!endif
+!if $(PAD_PROTO_PROBE) == 1
+  tb520fuPkg/Drivers/PadProtoProbeDxe/PadProtoProbeDxe.inf
 !endif
 !if $(PAD_KEYS) == 1
   tb520fuPkg/Drivers/Tb520fuKeyInputDxe/Tb520fuKeyInputDxe.inf
