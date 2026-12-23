@@ -29,3 +29,8 @@ UEFI storage is therefore off the critical path.
 
 ## Not allowed without the owner's explicit OK
 Any write to a partition (flash), including boot_b, vendor_boot, userdata or the linux partition.
+
+## Update 2026-12-23: display code is NOT needed for Milestone 1
+package/GopDisplayStart.cpp (3200x2000 EDID/timings) only runs when the kernel is booted with tb710fu-gop=1.
+Milestone 1 (verbose text) leaves that argument off and uses the framebuffer UEFI hands over
+(2944x1840, stride 11776, base 0xd5100000). The 2944x1840 timing/EDID rewrite moves to Milestone 2 (desktop).
