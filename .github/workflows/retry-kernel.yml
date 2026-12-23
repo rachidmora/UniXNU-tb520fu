@@ -1,36 +1,47 @@
 name: Retry TB520FU kernel build
 # macOS arm64 runners are capacity-starved: jobs fail with "not acquired by Runner".
-# This watcher runs on Linux, so it always gets a machine, and restarts the kernel
-# build on the TB520FU branch after each failure, up to a fixed number of tries.
+# This watcher runs on Linux (always available). One job loops for ~5.5 h: it waits for
+# the kernel build to finish, restarts it after each failure, stops on success or after
+# MAX_TRIES builds in 24 h, and re-launches itself if time runs out.
 on:
-  workflow_run:
-    workflows: ["TB710FU macOS 27 kernel"]
-    types: [completed]
+  workflow_dispatch:
 permissions:
   actions: write
   contents: read
+concurrency:
+  group: retry-kernel
+  cancel-in-progress: false
 jobs:
   retry:
-    if: >-
-      github.event.workflow_run.head_branch == 'tb520fu-board-profile' &&
-      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 345
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       MAX_TRIES: "40"
     steps:
-      - name: Restart the kernel build unless the try limit is reached
+      - name: Keep the kernel build running until one succeeds
         run: |
-          set -eu
-          since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
-          tries=$(gh api "repos/$REPO/actions/workflows/macos-kernel.yml/runs?branch=tb520fu-board-profile&created=>$since&per_page=100" --jq '.total_count')
-          echo "runs in the last 24 h: $tries (limit $MAX_TRIES)"
-          if [ "$tries" -ge "$MAX_TRIES" ]; then echo "limit reached, stopping"; exit 0; fi
-          running=$(gh api "repos/$REPO/actions/workflows/macos-kernel.yml/runs?branch=tb520fu-board-profile&per_page=20" --jq '[.workflow_runs[]|select(.status!="completed")]|length')
-          if [ "$running" -gt 0 ]; then echo "a build is already queued or running"; exit 0; fi
-          if [ $((tries % 2)) -eq 0 ]; then runner=macos-26; else runner=macos-26-intel; fi
-          echo "restarting on $runner"
-          gh api -X POST "repos/$REPO/actions/workflows/macos-kernel.yml/dispatches" \
-            -f ref=tb520fu-board-profile -f inputs[stage]=prelink -f inputs[runner]=$runner
+          set -u
+          start=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          end=$(( $(date +%s) + 335*60 ))
+          W="repos/$REPO/actions/workflows/macos-kernel.yml/runs?branch=tb520fu-board-profile"
+          n=0
+          while [ "$(date +%s)" -lt "$end" ]; do
+            ok=$(gh api "$W&per_page=100" --jq "[.workflow_runs[]|select(.created_at>=\"$start\" and .conclusion==\"success\")]|length") || ok=0
+            if [ "$ok" -gt 0 ]; then echo "a build succeeded, stopping"; exit 0; fi
+            active=$(gh api "$W&per_page=30" --jq '[.workflow_runs[]|select(.status!="completed")]|length') || active=1
+            if [ "$active" -eq 0 ]; then
+              since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+              tries=$(gh api "$W&created=>$since&per_page=1" --jq '.total_count') || tries=0
+              if [ "$tries" -ge "$MAX_TRIES" ]; then echo "limit reached"; exit 0; fi
+              if [ $((tries % 2)) -eq 0 ]; then runner=macos-26; else runner=macos-26-intel; fi
+              echo "$(date -u +%H:%M) restarting on $runner (tries in 24h: $tries)"
+              gh api -X POST "repos/$REPO/actions/workflows/macos-kernel.yml/dispatches" \
+                -f ref=tb520fu-board-profile -f inputs[stage]=prelink -f inputs[runner]=$runner || true
+              sleep 20
+            fi
+            sleep 60
+          done
+          echo "time is up, relaunching the watcher"
+          gh api -X POST "repos/$REPO/actions/workflows/retry-kernel.yml/dispatches" -f ref=main
