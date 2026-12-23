@@ -46,4 +46,4 @@ Decision still open (needs the owner's explicit OK before anything is written): 
 present 0-7, online 0-7. /proc/cpuinfo "CPU part": 2x 0xd80 (Cortex-A520), 5x 0xd81 (Cortex-A720), 1x 0xd82 (Cortex-X4).
 So all 8 SM8650 cores are enabled. TB710FU's hardware.toml lists only 6 MPIDRs (0x000,0x300,0x400,0x500,0x600,0x700):
 the TB520FU board file must list 8. Expected MPIDRs from mainline sm8650.dtsi: 0x000,0x100 (A520), 0x200..0x600 (A720), 0x700 (X4);
-[todo] confirm against the stock FDT (/sys/firmware/fdt) before use. First-boot args keep smp=1, so this matters for the ADT cpu list, not for core bring-up.
+[measured] CONFIRMED from /sys/firmware/devicetree/base/cpus: cpu@0,100,200,300,400,500,600,700. First-boot args keep smp=1, so this matters for the ADT cpu list, not for core bring-up.
