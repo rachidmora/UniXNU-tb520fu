@@ -1,3 +1,4 @@
+# Registered on the TB520FU fork on 2026-12-23 (stage prelink builds the TB710FU-derived kernel; the board file is still TB710FU).
 name: TB710FU macOS 27 kernel
 on:
   workflow_dispatch:
