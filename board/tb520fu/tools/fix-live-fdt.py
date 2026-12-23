@@ -65,13 +65,22 @@ def fix_text(text, log):
         cp = cp[:cm[0]] + cp[cm[1]:]
         log.append('cpus: removed cpu-map')
     text = text[:a] + cp + text[b:]
-    # 4. psci
-    if not re.search(r'\n\s*psci\s*\{', text):
-        i = text.rindex('};')
-        text = text[:i] + '\tpsci {\n\t\tcompatible = "arm,psci-1.0";\n\t\tmethod = "smc";\n\t};\n' + text[i:]
-        log.append('root: added /psci arm,psci-1.0 smc')
+    # 4. psci: the generator needs it as a direct child of the root node
+    if re.search(r'\n\tpsci\s*\{', text):
+        log.append('root: /psci already a root child')
     else:
-        log.append('root: /psci already present')
+        nb = find_block(text, r'\n\t+psci\s*\{')
+        if nb:
+            block = text[nb[0]:nb[1]]
+            text = text[:nb[0]] + text[nb[1]:]
+            block = re.sub(r'\n\t+', lambda m: '\n\t' + '\t' * 0, block, count=1)
+            i = text.rindex('};')
+            text = text[:i] + block.lstrip('\n') + '\n' + text[i:]
+            log.append('root: moved nested psci node to the root (phandles kept)')
+        else:
+            i = text.rindex('};')
+            text = text[:i] + '\tpsci {\n\t\tcompatible = "arm,psci-1.0";\n\t\tmethod = "smc";\n\t};\n' + text[i:]
+            log.append('root: added /psci arm,psci-1.0 smc')
     return text
 
 def main():
