@@ -8,8 +8,10 @@
 #include <Library/MemoryAllocationLib.h>
 #include <Library/MemoryMapHelperLib.h>
 
-// /dev/block/by-name/vendor_boot_a on this OPD2404, v4 header offset 24.
-#define PAD_VENDOR_RAMDISK_BYTES  18460170U
+// Upper bound for the vendor ramdisk ABL may prepend to the initrd (OPD2404's was 18460170 bytes).
+// The TB520FU vendor ramdisk size is not measured yet, so scan up to 96 MiB: the scan only costs a
+// compare per byte and PackedFatSize() rejects false 'U' hits at once.
+#define PAD_VENDOR_RAMDISK_BYTES  (96U * 1024U * 1024U)
 #define PACKED_HEADER_BYTES       24U
 #define PACKED_CHUNK_BYTES        SIZE_1MB
 #define PACKED_INDEX_BYTES        8U
@@ -145,6 +147,6 @@ PadInitrdEntry (EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable)
   }
 
   WriteUnaligned64 (GET_GUID_HOB_DATA (Hob), (UINT64)(UINTN)Copy);
-  DEBUG ((DEBUG_ERROR, "OPD2404 initrd: vendor prefix %lu, FAT payload %lu\n", (UINT64)Offset, (UINT64)PayloadBytes));
+  DEBUG ((DEBUG_ERROR, "TB520FU initrd: vendor prefix %lu, FAT payload %lu\n", (UINT64)Offset, (UINT64)PayloadBytes));
   return EFI_SUCCESS;
 }
