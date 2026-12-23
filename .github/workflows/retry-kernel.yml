@@ -19,7 +19,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
-      MAX_TRIES: "12"
+      MAX_TRIES: "40"
     steps:
       - name: Restart the kernel build unless the try limit is reached
         run: |
