@@ -35,7 +35,7 @@ jobs:
               since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
               tries=$(gh api "$W&created=>$since&per_page=1" --jq '.total_count') || tries=0
               if [ "$tries" -ge "$MAX_TRIES" ]; then echo "limit reached"; exit 0; fi
-              if [ $((tries % 2)) -eq 0 ]; then runner=macos-26; else runner=macos-26-intel; fi
+              runner=macos-26
               echo "$(date -u +%H:%M) restarting on $runner (tries in 24h: $tries)"
               gh api -X POST "repos/$REPO/actions/workflows/macos-kernel.yml/dispatches" \
                 -f ref=tb520fu-board-profile -f inputs[stage]=prelink -f inputs[runner]=$runner || true
