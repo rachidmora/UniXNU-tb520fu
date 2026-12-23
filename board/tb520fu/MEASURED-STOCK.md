@@ -31,3 +31,13 @@ tz_merged d8000000 800000 | hwfence_shbuf d4e23000 2dd000 | trust_ui_vm f3800000
 llcc_lpi ff800000 600000 | ramoops a2000000 400000 | cont_splash d5100000 2b00000
 
 Note: stock already defines a 4 MiB ramoops region at 0xa2000000. That is the pstore fallback the TB710FU author suggested for debugging without serial.
+
+## Partition table of /dev/block/sda (sgdisk, 4096-byte sectors, 2026-12-23, read-only)
+60884992 sectors = 232.3 GiB, no free space. Names and first/last LBA:
+proinfo 6-773 | lenovolock 774-901 | lenovocust 902-77701 | lenovoraw 77702-81797 | ssd 81798-81799 | persist 81800-89991
+misc 89992-90247 | keystore 90248-90375 | frp 90376-90503 | super 90504-5857671 (22 GiB) | vbmeta_system_a 5857672-5857687
+vbmeta_system_b 5857688-5857703 | metadata 5857704-5874087 | rawdump 5874088-5939623 | pstoredump 5939624-5972391
+userdata 5972392-33621759 (105.5 GiB, Android data) | linux 33621760-60884986 (104 GiB, type 8300, Debian)
+Boot partitions (boot_a/b, uefi, vendor_boot ...) are on other LUNs and are not in this table.
+Decision still open (needs the owner's explicit OK before anything is written): where macOS lives
+(shrink linux, use userdata, or RAM-disk payload only).

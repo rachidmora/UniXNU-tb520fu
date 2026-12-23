@@ -100,8 +100,8 @@ BUILDID_STRING = "tb710fu-clean-development"
 # ceiling userdata.build checks, not the size of the produced image.
 #   start 5105064, end 61390842 -> 56285779 sectors * 4096 = 214.71 GiB
 [userdata]
-first_lba = 5105064
-last_lba = 61390842
+first_lba = 5972392   # [measured] sgdisk on /dev/block/sda, 2026-12-23
+last_lba = 33621759
 lba_bytes = 4096
 
 # The macOS 27 profile already provides [userdata] windows (OS, SystemOS, App)
