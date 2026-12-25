@@ -1,0 +1,123 @@
+diff --git a/Silicon/Silicium/SiliciumPkg/Drivers/SimpleFbDxe/SimpleFb.c b/Silicon/Silicium/SiliciumPkg/Drivers/SimpleFbDxe/SimpleFb.c
+index 7264cf3..3e9818f 100644
+--- a/Silicon/Silicium/SiliciumPkg/Drivers/SimpleFbDxe/SimpleFb.c
++++ b/Silicon/Silicium/SiliciumPkg/Drivers/SimpleFbDxe/SimpleFb.c
+@@ -5,6 +5,7 @@
+ #include <Library/MemoryMapHelperLib.h>
+ #include <Library/BaseMemoryLib.h>
+ #include <Library/PcdLib.h>
++#include <Protocol/EFIClock.h>
+ 
+ #include <Configuration/BootDevices.h>
+ 
+@@ -253,6 +254,74 @@ FreeMemoryBuffers ()
+   }
+ }
+ 
++STATIC
++VOID
++KeepDisplayClocksAlive (VOID)
++{
++  EFI_STATUS          Status;
++  EFI_CLOCK_PROTOCOL *Clock = NULL;
++  UINTN               Id;
++  BOOLEAN             En, On;
++  STATIC CONST CHAR8 *CONST Clks[] = {
++    "gcc_disp_ahb_clk",
++    "gcc_disp_hf_axi_clk",
++    "gcc_disp_xo_clk",
++    "gcc_qmip_disp_ahb_clk",
++    "disp_cc_mdss_non_gdsc_ahb_clk",
++    "disp_cc_mdss_rscc_ahb_clk",
++    "disp_cc_mdss_ahb_clk",
++    "disp_cc_mdss_mdp_clk",
++    "disp_cc_mdss_mdp_lut_clk",
++    "disp_cc_mdss_accu_clk",
++    "disp_cc_mdss_byte0_clk",
++    "disp_cc_mdss_byte0_intf_clk",
++    "disp_cc_mdss_byte1_clk",
++    "disp_cc_mdss_byte1_intf_clk",
++    "disp_cc_mdss_pclk0_clk",
++    "disp_cc_mdss_pclk1_clk",
++    "disp_cc_mdss_esc0_clk",
++    "disp_cc_mdss_esc1_clk",
++    "disp_cc_mdss_vsync_clk"
++  };
++
++  Status = gBS->LocateProtocol (&gEfiClockProtocolGuid, NULL, (VOID **)&Clock);
++  if (EFI_ERROR (Status) || Clock == NULL) {
++    DEBUG ((EFI_D_ERROR, "[DISP-DBG] LocateClockProto: %r\n", Status));
++    return;
++  }
++
++  STATIC CONST CHAR8 *CONST Gdscs[] = {
++    "disp_cc_mdss_core_gdsc",
++    "disp_cc_mdss_core_int2_gdsc"
++  };
++  for (UINTN g = 0; g < ARRAY_SIZE (Gdscs); g++) {
++    Status = Clock->GetClockPowerDomainID (Clock, Gdscs[g], &Id);
++    if (!EFI_ERROR (Status)) {
++      EFI_STATUS EnSt = Clock->EnableClockPowerDomain (Clock, Id);
++      DEBUG ((EFI_D_ERROR, "[DISP-DBG] %a: en=%r\n", Gdscs[g], EnSt));
++    } else {
++      DEBUG ((EFI_D_ERROR, "[DISP-DBG] %a: GetId=%r\n", Gdscs[g], Status));
++    }
++  }
++
++  for (UINTN i = 0; i < ARRAY_SIZE (Clks); i++) {
++    Status = Clock->GetClockID (Clock, Clks[i], &Id);
++    if (EFI_ERROR (Status)) {
++      DEBUG ((EFI_D_ERROR, "[DISP-DBG] %a: GetId=%r\n", Clks[i], Status));
++      continue;
++    }
++    En = FALSE;
++    On = FALSE;
++    Clock->IsClockEnabled (Clock, Id, &En);
++    Clock->IsClockOn (Clock, Id, &On);
++    EFI_STATUS EnSt = Clock->EnableClock (Clock, Id);
++    BOOLEAN En2 = FALSE, On2 = FALSE;
++    Clock->IsClockEnabled (Clock, Id, &En2);
++    Clock->IsClockOn (Clock, Id, &On2);
++    DEBUG ((EFI_D_ERROR, "[DISP-DBG] %a: pre(%d,%d) en=%r post(%d,%d)\n", Clks[i], En, On, EnSt, En2, On2));
++  }
++}
++
+ EFI_STATUS
+ EFIAPI
+ RegisterFrameBuffer (
+@@ -265,11 +334,15 @@ RegisterFrameBuffer (
+   UINT32               Height;
+   UINT32               ColorDepth;
+ 
++  // dbg65: inspect & vote display GDSC/clocks ON right after ClockDxe
++  KeepDisplayClocksAlive ();
++
+   // Get Frame Buffer Infos
+   Status = GetFrameBufferInfos (&BaseAddress, &Width, &Height, &ColorDepth);
+   if (EFI_ERROR (Status)) {
+     return Status;
+   }
++  DEBUG ((EFI_D_ERROR, "[DISP-DBG] GOP base=0x%lx %ux%u bpp=%u\n", (UINT64)BaseAddress, Width, Height, ColorDepth));
+ 
+   // Allocate Memory
+   Status = AllocateGopMemory ();
+diff --git a/Silicon/Silicium/SiliciumPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf b/Silicon/Silicium/SiliciumPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
+index 5f42554..5efadc7 100644
+--- a/Silicon/Silicium/SiliciumPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
++++ b/Silicon/Silicium/SiliciumPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
+@@ -14,6 +14,7 @@
+   MdePkg/MdePkg.dec
+   MdeModulePkg/MdeModulePkg.dec
+   SiliciumPkg/SiliciumPkg.dec
++  QcomPkg/QcomPkg.dec
+ 
+ [LibraryClasses]
+   DebugLib
+@@ -33,6 +34,7 @@
+ [Protocols]
+   gEfiGraphicsOutputProtocolGuid
+   gEfiDevicePathProtocolGuid
++  gEfiClockProtocolGuid
+ 
+ [Depex]
+   TRUE

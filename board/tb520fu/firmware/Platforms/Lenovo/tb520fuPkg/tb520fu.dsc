@@ -49,6 +49,7 @@
   DEFINE PAD_PROTO_PROBE         = 0
   DEFINE PAD_PROBE_OUTPUT        = Build/tb520fuProbePkg
   DEFINE PAD_RAMDISK_ONLY        = 0
+  DEFINE PAD_STORAGE             = 0
   DEFINE PAD_CHARGER_ADSP        = 0
   DEFINE PAD_UFS_BOOT            = 0
   DEFINE PAD_UFS_STOCK_HEAP       = 0

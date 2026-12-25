@@ -145,4 +145,29 @@ ramdisk() {
   ls -l "$MU"/Mu-tb520fu-*.img
 }
 
-case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; usblog) usblog ;; native) native ;; rail) rail ;; marks) marks ;; ramdisk) ramdisk ;; *) echo "usage: $0 prepare|dtb|build|usblog|native|rail|marks|ramdisk"; exit 2 ;; esac
+# UFS-capable image, first step towards Windows: stock storage drivers in the order TB710FU-WOA uses on the same SoC.
+# Restores the Mu tree afterwards, so the other build modes stay unchanged.
+storage() {
+  step "UFS storage build (PAD_STORAGE, TB710FU-WOA driver order)"
+  prepare
+  D="$MU/Platforms/Lenovo/tb520fuPkg/tb520fu.dsc"
+  cp "$D" "$D.orig"
+  sed -i -e 's/DEFINE PAD_RAMDISK_ONLY *= 0/DEFINE PAD_RAMDISK_ONLY        = 1/' \
+         -e 's/DEFINE PAD_STORAGE *= 0/DEFINE PAD_STORAGE             = 1/' \
+         -e "s/DEFINE PAD_KEYS *= 0/DEFINE PAD_KEYS                = ${KEYS:-1}/" "$D"
+  STORAGE_PATCHES="mu-smmu-ufs-only mu-simplefb-display-clocks"
+  for p in $STORAGE_PATCHES; do git -C "$MU" apply --check "$HERE/patches/$p.patch"; done
+  storage_restore() {
+    for p in $STORAGE_PATCHES; do git -C "$MU" apply -R "$HERE/patches/$p.patch" 2>/dev/null || true; done
+    cp "$D.orig" "$D"
+  }
+  trap storage_restore EXIT
+  for p in $STORAGE_PATCHES; do git -C "$MU" apply "$HERE/patches/$p.patch"; done
+  rm -f "$MU"/Mu-tb520fu-*.img
+  build
+  mkdir -p "$HOME/tb/win"
+  cp "$MU"/Mu-tb520fu-0.img "$HOME/tb/win/uefi-storage.img"
+  ls -l "$HOME/tb/win/uefi-storage.img"; sha256sum "$HOME/tb/win/uefi-storage.img"
+}
+
+case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; usblog) usblog ;; native) native ;; rail) rail ;; marks) marks ;; ramdisk) ramdisk ;; storage) storage ;; *) echo "usage: $0 prepare|dtb|build|usblog|native|rail|marks|ramdisk|storage"; exit 2 ;; esac

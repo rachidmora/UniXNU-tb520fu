@@ -1,0 +1,72 @@
+diff --git a/Silicon/Qualcomm/QcomPkg/Library/ArmSmmuDetachLib/ArmSmmuDetachLib.c b/Silicon/Qualcomm/QcomPkg/Library/ArmSmmuDetachLib/ArmSmmuDetachLib.c
+index 9432499..22eba8c 100644
+--- a/Silicon/Qualcomm/QcomPkg/Library/ArmSmmuDetachLib/ArmSmmuDetachLib.c
++++ b/Silicon/Qualcomm/QcomPkg/Library/ArmSmmuDetachLib/ArmSmmuDetachLib.c
+@@ -141,28 +141,18 @@ ArmSmmuDetachAll (
+     // Set Masked SMR ID
+     MaskedSmrId = SmrId & ~SmrMask;
+ 
+-    // Verify Stream
+-    if (ArmSmmuSkipStream (SmrMask, MaskedSmrId, SkipStreams, SkipStreamCount)) {
+-      BOOLEAN AlreadyTracked = FALSE;
+-
+-      // Go thru each Contect Bank
+-      for (UINT32 i = 0; i < NumContextBanks; i++) {
+-        // Compare Context Bank Index
+-        if (ContextBank[i] == ContextBankIndex) {
+-          AlreadyTracked = TRUE;
+-          break;
+-        }
+-      }
+-
+-      // ?
+-      if (!AlreadyTracked && NumContextBanks < 16) {
+-        ContextBank[NumContextBanks++] = ContextBankIndex;
+-      }
+-
+-      // Skip this Context Bank
++    // dbg62: surgically detach ONLY UFS (ufshc@1d84000, SID=0x0060) and its own CB.
++    // Leaving USB (0x0040), crypto (0x0480), MDP (0x1c00), 0x0080, 0x0540, and CB 1..70
++    // untouched avoids the +26s..+30s 900e crashdump while giving UFSDxe a clean SMR/CB.
++    if (MaskedSmrId != 0x0060) {
+       continue;
+     }
+ 
++    // Track this detached Context Bank so only it gets freed below
++    if (NumContextBanks < 16) {
++      ContextBank[NumContextBanks++] = ContextBankIndex;
++    }
++
+     // Set FAULT Mode
+     S2cr  = ((S2CR_TYPE_FAULT & S2CR_TYPE_MASK) << S2CR_TYPE_SHIFT);
+     S2cr |= ((ContextBankIndex & S2CR_CBNDX_MASK) << S2CR_CBNDX_SHIFT);
+@@ -180,26 +170,9 @@ ArmSmmuDetachAll (
+   // Invalidate TLB
+   ArmInvalidateTlb ();
+ 
+-  // Go thru all Context Banks
+-  for (UINT32 i = 0; i < SmmuDevice.NumContextBanks; i++) {
+-    BOOLEAN AlreadyTracked = FALSE;
+-
+-    // Go thru each Context Bank
+-    for (UINT32 j = 0; j < NumContextBanks; j++) {
+-      // Compare Context Bank ID
+-      if (ContextBank[j] == i) {
+-        AlreadyTracked = TRUE;
+-        break;
+-      }
+-    }
+-
+-    // Skip Context Bank
+-    if (AlreadyTracked) {
+-      continue;
+-    }
+-
+-    // Free Context Bank
+-    ArmSmmuFreeContextBank (i);
++  // dbg62: free ONLY the Context Bank(s) that belonged to detached UFS stream(s)
++  for (UINT32 j = 0; j < NumContextBanks; j++) {
++    ArmSmmuFreeContextBank (ContextBank[j]);
+   }
+ }
+ 

@@ -81,7 +81,19 @@ READ_STATUS        = TRUE
 READ_LOCK_CAP      = TRUE
 READ_LOCK_STATUS   = TRUE
 
-!if $(PAD_RAMDISK_ONLY) == 1
+!if $(PAD_STORAGE) == 1
+  APRIORI DXE {
+    !include Include/StorageDXE.inc
+    INF tb520fuPkg/Drivers/PadInitrdDxe/PadInitrdDxe.inf
+    INF UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
+  }
+  !include Include/StorageDXE.inc
+  INF tb520fuPkg/Drivers/PadInitrdDxe/PadInitrdDxe.inf
+  FILE FREEFORM = A1E235DE-E825-4591-9623-C43175811826 {
+    SECTION UI = "SecParti.cfg"
+    SECTION RAW = Binaries/tb520fu/RawFiles/SecParti.cfg
+  }
+!elseif $(PAD_RAMDISK_ONLY) == 1
   APRIORI DXE {
     !include Include/RamDiskDXE.inc
     INF tb520fuPkg/Drivers/PadInitrdDxe/PadInitrdDxe.inf
