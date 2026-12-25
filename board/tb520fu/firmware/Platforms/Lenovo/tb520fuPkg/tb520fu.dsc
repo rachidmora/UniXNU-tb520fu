@@ -50,6 +50,7 @@
   DEFINE PAD_PROBE_OUTPUT        = Build/tb520fuProbePkg
   DEFINE PAD_RAMDISK_ONLY        = 0
   DEFINE PAD_STORAGE             = 0
+  DEFINE PAD_ACPI                = 0
   DEFINE PAD_CHARGER_ADSP        = 0
   DEFINE PAD_UFS_BOOT            = 0
   DEFINE PAD_UFS_STOCK_HEAP       = 0
@@ -122,6 +123,11 @@
   # Platform PEI
   #
   gQcomPkgTokenSpaceGuid.PcdPlatformType|"LA"
+
+!if $(PAD_ACPI) == 1
+  # AcpiPlatformDxe installs the tables of this FFS file (tb520fu.fdf): 64C6FC75-1B71-41F6-9711-66CE60EE8ED8
+  gEfiMdeModulePkgTokenSpaceGuid.PcdAcpiTableStorageFile|{ 0x75, 0xFC, 0xC6, 0x64, 0x71, 0x1B, 0xF6, 0x41, 0x97, 0x11, 0x66, 0xCE, 0x60, 0xEE, 0x8E, 0xD8 }
+!endif
 
 [LibraryClasses]
   #

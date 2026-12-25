@@ -126,7 +126,17 @@ READ_LOCK_STATUS   = TRUE
   INF MdeModulePkg/Universal/SmbiosDxe/SmbiosDxe.inf
   INF SiliciumPkg/Drivers/SmBiosTableDxe/SmBiosTableDxe.inf
 
-  # ACPI
+  # ACPI for Windows (windows/acpi/gen_tables.py). Not for macOS builds.
+!if $(PAD_ACPI) == 1
+  INF MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
+  INF MdeModulePkg/Universal/Acpi/AcpiPlatformDxe/AcpiPlatformDxe.inf
+  FILE FREEFORM = PCD(gEfiMdeModulePkgTokenSpaceGuid.PcdAcpiTableStorageFile) {
+    SECTION RAW = tb520fuPkg/AcpiTables/FACP.aml
+    SECTION RAW = tb520fuPkg/AcpiTables/APIC.aml
+    SECTION RAW = tb520fuPkg/AcpiTables/GTDT.aml
+    SECTION RAW = tb520fuPkg/AcpiTables/DSDT.aml
+  }
+!endif
   #INF MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
   #INF MdeModulePkg/Universal/Acpi/AcpiPlatformDxe/AcpiPlatformDxe.inf
   #INF RuleOverride = ACPITABLE tb520fu/AcpiTables.inf

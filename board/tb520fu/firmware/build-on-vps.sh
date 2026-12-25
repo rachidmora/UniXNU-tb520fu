@@ -154,6 +154,7 @@ storage() {
   cp "$D" "$D.orig"
   sed -i -e 's/DEFINE PAD_RAMDISK_ONLY *= 0/DEFINE PAD_RAMDISK_ONLY        = 1/' \
          -e 's/DEFINE PAD_STORAGE *= 0/DEFINE PAD_STORAGE             = 1/' \
+         -e "s/DEFINE PAD_ACPI *= 0/DEFINE PAD_ACPI                = ${ACPI:-1}/" \
          -e "s/DEFINE PAD_KEYS *= 0/DEFINE PAD_KEYS                = ${KEYS:-1}/" "$D"
   STORAGE_PATCHES="mu-smmu-ufs-only mu-simplefb-display-clocks"
   for p in $STORAGE_PATCHES; do git -C "$MU" apply --check "$HERE/patches/$p.patch"; done
