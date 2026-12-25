@@ -50,3 +50,8 @@ screen still lit. UFSDxe reaches the chip and stops at UFS.C +2168 with Device E
 (logical unit not ready, initializing command required). This supersedes the "dead end" decision above.
 Hypothesis, not proven: ABL leaves the UFS device stopped; U-Boot's device reset (GPIO 210) starts it, which is what
 TB710FU-WOA does before Mu. Test: uboot-uefi/build.sh.
+
+Result, same day (uboot-uefi.img, sha256 cd6275f9cc60afd5...): confirmed on hardware. U-Boot "scsi scan" lists all 6 LUNs
+(SKhynix HNBT174EJKX075, LUN0 232.2 GiB, 4096-byte blocks). UFSDxe then no longer asserts, PartitionDxe parses GPT
+("Protective MBR validation might be needed") and the UniXNU menu appears. Reading files from a partition is not yet shown.
+Next: ACPI tables for 8 cores, then WinPE from a RAM disk that U-Boot loads from the Linux partition (no partition changes).
