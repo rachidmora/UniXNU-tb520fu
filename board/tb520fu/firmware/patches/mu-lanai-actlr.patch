@@ -1,0 +1,14 @@
+diff --git a/Silicon/Qualcomm/LanaiPkg/LanaiPkg.dsc.inc b/Silicon/Qualcomm/LanaiPkg/LanaiPkg.dsc.inc
+index d8e888e..5e9fdf2 100644
+--- a/Silicon/Qualcomm/LanaiPkg/LanaiPkg.dsc.inc
++++ b/Silicon/Qualcomm/LanaiPkg/LanaiPkg.dsc.inc
+@@ -17,7 +17,8 @@
+   #
+   # KEP
+   #
+-  HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA         = 1
++  # dbg68: SM8650 (Lanai) supports ACTLR_EL1; patching mrs actlr_el1 -> 0 clears SMP bit6 and hangs secondary cores
++  HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA         = 0
+   HAS_AMCNTENSET0_EL0_UNIMPLEMENTED_ERRATA   = 1
+   HAS_GIC_V3_WITHOUT_IRM_FLAG_SUPPORT_ERRATA = 1
+   HAS_PSCI_MEMPROTECT_FAILING_ERRATA         = 0

@@ -145,6 +145,9 @@ READ_LOCK_STATUS   = TRUE
 !if $(PAD_UFS_BOOT) == 0
   INF UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
 !endif
+!if $(PAD_ACPI) == 1
+  INF tb520fuPkg/Drivers/PadWinPeDiskDxe/PadWinPeDiskDxe.inf
+!endif
   INF UniXNUPkg/Application/UniXNU/UniXNU.inf
   INF UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf
   INF UniXNUPkg/Driver/AdvancedLogDxe/AdvancedLogDxe.inf

@@ -78,7 +78,14 @@ gMemoryDescriptor[] = {
   {"PadRam08",           0x0FFE00000, 0x000200000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
   {"PadRam09",           0x880000000, 0x02F700000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
   {"PadRam10",           0x8B0000000, 0x005F00000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+#if PAD_WINPE
+  // 1.5 GiB for the Windows PE disk image that U-Boot loads (uboot-uefi/tb520fu-uefi.env: winpe_addr).
+  {"PadRam11",           0x8C0000000, 0x040000000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+  {"WinPE_Disk",         0x900000000, 0x060000000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
+  {"PadRam13",           0x960000000, 0x0A0000000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+#else
   {"PadRam11",           0x8C0000000, 0x140000000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+#endif
   {"PadRam12",           0xA00000000, 0x200000000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
 #endif
 

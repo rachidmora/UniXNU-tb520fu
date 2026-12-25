@@ -31,7 +31,7 @@ cp "$PORT/sm8650-lenovo-tb520fu.dts" "$HERE/sm8650-lenovo-tb520fu-uefi.dts" "$WO
 cp "$HERE/sm8650-lenovo-tb520fu-uefi-u-boot.dtsi" "$WORK/arch/arm/dts/"
 cp "$HERE/tb520fu-uefi.config" "$HERE/tb520fu-uefi.env" "$WORK/board/qualcomm/"
 make -C "$WORK" O=.output qcom_defconfig tb520fu-uefi.config </dev/null >/dev/null
-for want in CONFIG_UFS_QCOM CONFIG_SCSI CONFIG_CLK_QCOM_SM8650 CONFIG_PHY_QCOM_QMP_UFS CONFIG_ENV_IS_NOWHERE CONFIG_VIDEO_SIMPLE; do
+for want in CONFIG_UFS_QCOM CONFIG_SCSI CONFIG_FS_BTRFS CONFIG_CMD_FS_GENERIC CONFIG_CLK_QCOM_SM8650 CONFIG_PHY_QCOM_QMP_UFS CONFIG_ENV_IS_NOWHERE CONFIG_VIDEO_SIMPLE; do
   grep -q "^$want=y" "$WORK/.output/.config" || { echo "ERROR: $want is not enabled" >&2; exit 1; }
 done
 make -C "$WORK" O=.output -j"$(nproc)" </dev/null

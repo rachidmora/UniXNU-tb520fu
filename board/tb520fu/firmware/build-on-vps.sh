@@ -156,7 +156,7 @@ storage() {
          -e 's/DEFINE PAD_STORAGE *= 0/DEFINE PAD_STORAGE             = 1/' \
          -e "s/DEFINE PAD_ACPI *= 0/DEFINE PAD_ACPI                = ${ACPI:-1}/" \
          -e "s/DEFINE PAD_KEYS *= 0/DEFINE PAD_KEYS                = ${KEYS:-1}/" "$D"
-  STORAGE_PATCHES="mu-smmu-ufs-only mu-simplefb-display-clocks"
+  STORAGE_PATCHES="mu-smmu-ufs-only mu-simplefb-display-clocks mu-lanai-actlr"
   for p in $STORAGE_PATCHES; do git -C "$MU" apply --check "$HERE/patches/$p.patch"; done
   storage_restore() {
     for p in $STORAGE_PATCHES; do git -C "$MU" apply -R "$HERE/patches/$p.patch" 2>/dev/null || true; done
