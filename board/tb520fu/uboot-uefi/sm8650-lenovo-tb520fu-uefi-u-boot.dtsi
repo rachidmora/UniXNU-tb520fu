@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: GPL-2.0
+/* As sm8650-lenovo-tb520fu-u-boot.dtsi, but TLMM stays on: GPIO 210 is the UFS reset line. */
+/ {
+	chosen {
+		/delete-property/ stdout-path;
+	};
+
+	/delete-node/ hall-keys;
+};
+
+&framebuffer0 {
+	/delete-property/ clocks;
+	/delete-property/ power-domains;
+};
