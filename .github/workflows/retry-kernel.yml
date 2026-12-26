@@ -1,7 +1,7 @@
 name: Retry TB520FU kernel build
 # macOS arm64 runners are capacity-starved: jobs fail with "not acquired by Runner".
 # This watcher runs on Linux (always available). One job loops for ~5.5 h: it waits for
-# the kernel build to finish, restarts it after each failure, stops on success or after
+# the kernel build to finish, restarts it when no Mac was free, stops on success, on a real build error or after
 # MAX_TRIES builds in 24 h, and re-launches itself if time runs out.
 on:
   workflow_dispatch:
@@ -30,6 +30,11 @@ jobs:
           while [ "$(date +%s)" -lt "$end" ]; do
             ok=$(gh api "$W&per_page=100" --jq "[.workflow_runs[]|select(.created_at>=\"$start\" and .conclusion==\"success\")]|length") || ok=0
             if [ "$ok" -gt 0 ]; then echo "a build succeeded, stopping"; exit 0; fi
+            # A job that never got a Mac has no steps. One that ran and failed is a real error: repeating it does not help.
+            for id in $(gh api "$W&per_page=100" --jq "[.workflow_runs[]|select(.created_at>=\"$start\" and .conclusion==\"failure\")]|.[].id"); do
+              steps=$(gh api "repos/$REPO/actions/runs/$id/jobs" --jq '[.jobs[].steps|length]|add // 0') || steps=0
+              if [ "$steps" -gt 0 ]; then echo "::error::run $id got a Mac and failed: a build error, not missing capacity. Stopping."; exit 1; fi
+            done
             active=$(gh api "$W&per_page=30" --jq '[.workflow_runs[]|select(.status!="completed")]|length') || active=1
             if [ "$active" -eq 0 ]; then
               since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
