@@ -154,3 +154,7 @@ The driver still takes over the UFS host controller and its SMMU stream (registe
 First device test: a 64 MiB test file, tb520fu-file-test=1: the kernel reads it, compares the SHA-256 and publishes no disk.
 Do not run btrfs balance or defragment between macos-file.py and the boot.
 Host tests: tests/ReadOnlyFile.cpp (gate over all request types, no write doorbell, reads across extents, bad maps), with g++ and clang++.
+
+2026-12-26 20:17: check-storage.py on the device: six LUNs, main and backup tables ok, 0 duplicate or empty IDs. sda: super 22.0, userdata 105.5,
+linux 104.0 GiB; all small partitions together 3.57 GiB. TB710FU-WOA drives the same controller with Microsoft's inbox storufs.sys
+(QCOM24A5, 0x1D84000 length 0x15000, GSIV 297). Plan: small-partition backup, then userdata smaller, new Windows partition, linux not moved.
