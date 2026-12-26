@@ -89,6 +89,13 @@ def ufs():
                   name(b"_CRS", b"\x11" + package_length(len(buffer)) + buffer) + unit)
 
 
+def buttons():
+    """Power key interrupt (SPMI arbiter, GSIV 513, level, wake), as PON0 in TB710FU-WOA; driver tb710keys, ACPI\\TB710001."""
+    crs = struct.pack("<BHBBI", 0x89, 6, 0x11, 1, 513) + b"\x79\x00"
+    return device(b"PON0", name(b"_HID", b"\x0dTB710001\x00") + name(b"_UID", b"\x00") +
+                  name(b"_CRS", b"\x11" + package_length(len(crs) + 2) + b"\x0a" + bytes([len(crs)]) + crs))
+
+
 def dsdt(storage=False):
     devices = b""
     for uid in range(len(MPIDRS)):
@@ -100,6 +107,7 @@ def dsdt(storage=False):
     devices += b"\x5b\x82" + package_length(len(body)) + body
     if storage:
         devices += ufs()
+        devices += buttons()
     body = b"\\_SB_" + devices
     return table(b"DSDT", 2, b"\x10" + package_length(len(body)) + body)
 

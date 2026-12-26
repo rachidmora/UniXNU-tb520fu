@@ -33,8 +33,15 @@ Start-Sleep -Seconds 2
 Install-Package 'qcwlan' 'qcwlanhmt8380'
 Start-Sleep -Seconds 10
 
+"=== power and volume keys"
+try { & "$here\keys\install_keys.ps1" *>&1 | Out-String } catch { "keys failed: $_" }
+# Sleep does not work on this tablet yet: the power key shuts Windows down instead.
+powercfg.exe /setacvalueindex SCHEME_CURRENT SUB_BUTTONS PBUTTONACTION 3
+powercfg.exe /setdcvalueindex SCHEME_CURRENT SUB_BUTTONS PBUTTONACTION 3
+powercfg.exe /setactive SCHEME_CURRENT
+
 "=== devices"
-Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match 'TBI0001|VEN_17CB|PNP0A08' } | Format-List Status, Problem, FriendlyName, InstanceId
+Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match 'TBI0001|VEN_17CB|PNP0A08|TB710001|TB710KEYS' } | Format-List Status, Problem, FriendlyName, InstanceId
 "=== network"
 Get-NetAdapter -ErrorAction SilentlyContinue | Format-List Name, InterfaceDescription, Status
 "=== bridge log"

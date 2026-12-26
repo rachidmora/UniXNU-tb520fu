@@ -189,3 +189,4 @@ picture and Wi-Fi; a full power-off fixed it. Rule: "Shut down", 30 s, then Linu
 devices to ACPI only when the chip answers. windows/drivers/wifi builds the driver package from the owner's copy of Dell's DTKVM package
 (1.0.4478.2200, exactly the file TB710FU-WOA's patch expects); windows/add-files.py copies a folder into the installed Windows.
 Checked here: the C code compiles against stub headers, the bridge driver compiles, SSDT checksum. The real UEFI build is still to be done.
+22:45: power and volume keys added (tb710keys, same PMIC pins): PON0 in DSDT-storage, installed by the same package. NOT RUN YET.

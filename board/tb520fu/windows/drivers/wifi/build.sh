@@ -15,7 +15,7 @@ for t in clang lld-link llvm-objdump osslsigncode openssl python3 git; do comman
 [ -f "$WORK/wdk/.ready" ] && [ -d "$WORK/src/.git" ] && [ -x "$GC/generate-cat-file" ] && [ -f "$KEYDIR/cert.pem" ] || { echo "run ../tb520pogo/build.sh and ../tb520pogo/sign.sh first" >&2; exit 1; }
 printf '%s  %s\n' "$SYS" "$DELL/qcwlanhmt8380.sys" "$INF" "$DELL/qcwlanhmt8380.inf" | sha256sum -c
 
-git -C "$WORK/src" checkout -qf "$COMMIT" -- drivers/tb710wcn drivers/tb710touch/wdm_arm64.h
+git -C "$WORK/src" checkout -qf "$COMMIT" -- drivers/tb710wcn drivers/tb710keys drivers/tb710touch/wdm_arm64.h
 umask 022
 T=$(mktemp -d "$WORK/wifi.XXXXXX"); S="$WORK/src/drivers/tb710wcn"
 mkdir -p "$T/work/woa-drivers/wcn7850/orig" "$T/pkg/tb710wcn"
@@ -30,6 +30,23 @@ NT=$(find "$WORK/wdk" -type f -iname ntoskrnl.lib -ipath "*arm64*" -print -quit)
 lld-link /DRIVER:WDM /SUBSYSTEM:NATIVE,10.0 /ENTRY:DriverEntry /NODEFAULTLIB /MACHINE:ARM64 /DYNAMICBASE /TSAWARE:NO /Brepro \
   /RELEASE /OPT:REF /OPT:ICF /OUT:"$T/pkg/tb710wcn/tb710wcn.sys" "$T/tb710wcn.obj" "$NT"
 cp "$S/tb710wcn.inf" "$T/pkg/tb710wcn/"
+
+# Power and volume keys: the TB520FU uses the same PMIC pins as the TB710FU (devicetree: PM8550 GPIO6, PMK8550 PON), source unchanged.
+# Its own install script signs inside Windows. Changed: the second device (volume keys) is also created when the ACPI one exists.
+K="$WORK/src/drivers/tb710keys"; mkdir -p "$T/pkg/keys"
+clang --target=aarch64-pc-windows-msvc -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -fno-exceptions \
+  -mno-outline-atomics -mgeneral-regs-only -c "$K/tb710keys.c" -o "$T/tb710keys.obj"
+HC=$(find "$WORK/wdk" -type f -iname hidclass.lib -ipath "*arm64*" -print -quit); [ -n "$HC" ]
+lld-link /DRIVER:WDM /SUBSYSTEM:NATIVE,10.0 /ENTRY:DriverEntry /NODEFAULTLIB /MACHINE:ARM64 /DYNAMICBASE /TSAWARE:NO /Brepro \
+  /RELEASE /OPT:REF /OPT:ICF /OUT:"$T/pkg/keys/tb710keys.sys" "$T/tb710keys.obj" "$NT" "$HC"
+cp "$K/tb710keys.inf" "$T/pkg/keys/"
+python3 -I - "$K/install_keys.ps1" "$T/pkg/keys/install_keys.ps1" <<'PY'
+import sys
+data = open(sys.argv[1], 'rb').read()
+old = b'} elseif (-not $existing) {'
+assert data.count(old) == 1, 'install_keys.ps1 changed'
+open(sys.argv[2], 'wb').write(data.replace(old, b'}\r\nif (-not $existing) {'))
+PY
 
 sign() { osslsigncode sign -h sha256 -certs "$KEYDIR/cert.pem" -key "$KEYDIR/key.pem" -in "$1" -out "$2" >/dev/null; }
 package() { # folder, name, hardware id
