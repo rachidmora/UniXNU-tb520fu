@@ -51,6 +51,11 @@ def main():
             node = node.get(k, {})
         node.pop(leaf, None)
     blob = generate(a.dtb, merged, unique_chip_id=a.unique_chip_id)
+    # The live FDT has no unixnu,cluster-type; this kernel needs it.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('clusters', Path(__file__).with_name('adt-cpu-clusters.py'))
+    clusters = importlib.util.module_from_spec(spec); spec.loader.exec_module(clusters)
+    blob = clusters.add_clusters(blob)
     Path(a.out).write_bytes(blob)
     print(f'wrote {a.out}: {len(blob)} bytes')
     import hashlib; print('sha256', hashlib.sha256(blob).hexdigest())

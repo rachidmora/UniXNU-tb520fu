@@ -154,7 +154,7 @@ __attribute__ ((section (".text.first"))) u64 trace_main (u64 *f)
     text (&o, "\ncalled from:");
     u64 lr = f[21], fp = f[20];
     for (int i = 0; i < 16; i++) {
-      hex (&o, " ", (lr & 0x7FFFFFFFFFUL) | 0xFFFFFF8000000000UL);
+      hex (&o, " ", (lr & 0x3FFFFFFFFFUL) | 0xFFFFFFC000000000UL);
       if ((fp & 15) || !readable (fp)) { break; }
       lr = ((const u64 *)fp)[1]; fp = ((const u64 *)fp)[0];
       if (!lr) { break; }

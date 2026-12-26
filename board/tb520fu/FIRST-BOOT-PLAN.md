@@ -117,3 +117,7 @@ screen into the kernel in the image.
 appear, then nothing: no console text, no reset. So the stop is after the MMU enable site and before PE_init_console.
 Next: tools/trace-macos-kernel.py prints the calls of arm_init, arm_vm_init, PE_init_platform, ... and panic text on the screen,
 through page tables of its own (code and state in the reserved WinPE_Disk RAM area). Checked on a mock kernel only.
+
+2026-12-26 18:30: the tracer works on hardware. XNU passes arm_vm_init, PE_init_platform and cpu_init (50 traced calls), then
+"panic: Unexpected cluster type 0 @processor.c:1998" from processor_bootstrap. Cause: our ADT has no cluster-type on the CPU nodes, but
+this kernel is built with __ARM_AMP__ (patch 0023). Fix: tools/adt-cpu-clusters.py, cpu0-1 = E, cpu2-7 = P. Not tested yet.
