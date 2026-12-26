@@ -1,6 +1,32 @@
+diff -ruN a/drivers/tb710pogo/pogo.c b/drivers/tb710pogo/pogo.c
+--- a/drivers/tb710pogo/pogo.c	2026-12-26 08:37:29.700188117 +0000
++++ b/drivers/tb710pogo/pogo.c	2026-12-26 09:30:55.887923046 +0000
+@@ -2045,6 +2045,11 @@
+                 continue;
+             }
+             if (!PogoHwPlugPresent(&E->Hw)) {
++                static ULONG unpluggedPolls;
++                if ((unpluggedPolls++ % 50u) == 0u && unpluggedPolls < 200u) {
++                    POGO_LOG("waiting: keyboard not detected\n");
++                    PogoHwLogState(&E->Hw, 0);
++                }
+                 InterlockedExchange(&E->PlugPresent, 0);
+                 PogoSleepMs(E, 100);
+                 continue;
+@@ -2098,6 +2103,10 @@
+         PogoTxDrain(E);
+         PogoRepeatTick(E);
+         diagPoll++;
++        /* TB520FU bring-up: four state lines, a few seconds apart. */
++        if (diagPoll <= 0x4000u && (diagPoll & 0xFFFu) == 0u) {
++            PogoHwLogState(&E->Hw, (ULONG)InterlockedCompareExchange(&E->BytesReceived, 0, 0));
++        }
+         if ((diagPoll & 0xFFFu) == 0u) {
+             PogoDiagPollWindow(&E->Diag);
+         }
 diff -ruN a/drivers/tb710pogo/pogo_hw.c b/drivers/tb710pogo/pogo_hw.c
 --- a/drivers/tb710pogo/pogo_hw.c	2026-12-26 08:37:29.700714526 +0000
-+++ b/drivers/tb710pogo/pogo_hw.c	2026-12-26 09:13:12.485098222 +0000
++++ b/drivers/tb710pogo/pogo_hw.c	2026-12-26 09:30:55.869103079 +0000
 @@ -136,11 +136,12 @@
  /* ---- GCC: gcc@0x100000, clock-sm8650.c:171-194, clock-sm8550.c:76-79 ---- */
  #define GCC_GPLL0_MODE              0x00000u
@@ -90,9 +116,35 @@ diff -ruN a/drivers/tb710pogo/pogo_hw.c b/drivers/tb710pogo/pogo_hw.c
                  POGO_LOG("SE7 wrapper protocol select failed\n");
                  PogoHwCleanup(Hw);
                  return FALSE;
+@@ -846,3 +876,25 @@
+     KeMemoryBarrier();
+     return TRUE;
+ }
++
++VOID PogoHwLogState(PPOGO_HW Hw, ULONG BytesReceived)
++{
++    static const UCHAR pins[] = { POGO_GPIO_UART_TX, POGO_GPIO_UART_RX, POGO_GPIO_TX_EN,
++                                  POGO_GPIO_WAKE, POGO_GPIO_POWER, POGO_GPIO_PLUG };
++    ULONG v[2u * sizeof(pins)], i;
++
++    if (Hw->Tlmm == NULL) return;
++    for (i = 0; i < sizeof(pins); i++) {
++        volatile UCHAR *p = Hw->Tlmm + POGO_TLMM_GPIO(pins[i]);
++        v[2u * i] = ReadReg32((volatile ULONG *)(p + POGO_TLMM_CTL));
++        v[2u * i + 1u] = ReadReg32((volatile ULONG *)(p + POGO_TLMM_IO));
++    }
++    POGO_LOG("PINS tx=%X/%X rx=%X/%X txen=%X/%X wake=%X/%X power=%X/%X plug=%X/%X\n",
++             v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11]);
++    if (Hw->Se == NULL || !Hw->ProtocolReady) return;
++    POGO_LOG("UART bytes=%u status=%X fw=%X rxfifo=%X mirq=%X sirq=%X rcg=%X/%X vote=%X\n",
++             BytesReceived, PogoSeRd(Hw, SE_GENI_STATUS), PogoSeRd(Hw, SE_GENI_FW_REVISION_RO),
++             PogoSeRd(Hw, SE_GENI_RX_FIFO_STATUS), PogoSeRd(Hw, SE_GENI_M_IRQ_STATUS),
++             PogoSeRd(Hw, SE_GENI_S_IRQ_STATUS), PogoGccRd(Hw, GCC_QUP1_S7_CMD_RCGR),
++             PogoGccRd(Hw, GCC_QUP1_S7_CMD_RCGR + 4u), PogoGccRd(Hw, GCC_QUP1_VOTE));
++}
 diff -ruN a/drivers/tb710pogo/pogo_hw.h b/drivers/tb710pogo/pogo_hw.h
 --- a/drivers/tb710pogo/pogo_hw.h	2026-12-26 08:37:29.700761602 +0000
-+++ b/drivers/tb710pogo/pogo_hw.h	2026-12-26 08:37:29.724895219 +0000
++++ b/drivers/tb710pogo/pogo_hw.h	2026-12-26 09:30:55.868793907 +0000
 @@ -24,23 +24,25 @@
  
  #include "pogo_compat.h"
@@ -135,6 +187,26 @@ diff -ruN a/drivers/tb710pogo/pogo_hw.h b/drivers/tb710pogo/pogo_hw.h
      ULONG  Oversampling;
      ULONG  ClockDiv;
      BOOLEAN Mapped;
+@@ -86,5 +89,7 @@
+ 
+ ULONG   PogoHwRead(PPOGO_HW Hw, UCHAR *Buf, ULONG Cap);
+ BOOLEAN PogoHwWrite(PPOGO_HW Hw, const UCHAR *Buf, ULONG Len);
++/* TB520FU bring-up: log pins and UART status (read only). */
++VOID    PogoHwLogState(PPOGO_HW Hw, ULONG BytesReceived);
+ 
+ #endif /* POGO_HW_H */
+diff -ruN a/drivers/tb710pogo/pogo_log.c b/drivers/tb710pogo/pogo_log.c
+--- a/drivers/tb710pogo/pogo_log.c	2026-12-26 08:37:29.700886682 +0000
++++ b/drivers/tb710pogo/pogo_log.c	2026-12-26 09:30:55.868491147 +0000
+@@ -10,7 +10,7 @@
+ #include <ntstrsafe.h>
+ #include <stdarg.h>
+ 
+-#define POGO_LOG_PATH L"\\??\\C:\\Windows\\tb710pogo.log"
++#define POGO_LOG_PATH L"\\SystemRoot\\tb520pogo.log"
+ #define POGO_LOG_LINE 768
+ 
+ static KMUTEX g_LogMutex;
 diff -ruN a/drivers/tb710pogo/tb520pogo.inf b/drivers/tb710pogo/tb520pogo.inf
 --- a/drivers/tb710pogo/tb520pogo.inf	1970-01-01 00:00:00.000000000 +0000
 +++ b/drivers/tb710pogo/tb520pogo.inf	2026-12-26 08:37:29.731889752 +0000
