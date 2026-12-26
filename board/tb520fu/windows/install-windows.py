@@ -85,8 +85,15 @@ UNATTEND = f'''<?xml version="1.0" encoding="utf-8"?>
 DRIVERS_CMD = r'''@echo off
 set LOG=C:\TB520\drivers.log
 echo === %DATE% %TIME% >> %LOG%
-reg import C:\TB520\drv\testcert.reg >> %LOG% 2>&1
-for %%i in (C:\TB520\drv\*.inf) do pnputil /add-driver "%%i" /install >> %LOG% 2>&1
+certutil -f -addstore Root C:\TB520\drv\tb520.cer >> %LOG% 2>&1
+certutil -f -addstore TrustedPublisher C:\TB520\drv\tb520.cer >> %LOG% 2>&1
+rem pnputil asks with a window when the publisher is not trusted, and nobody can answer it here: install only what verifies.
+for %%n in (tb520pogo tb520touch) do call :one %%n
+exit /b 0
+:one
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$s=Get-AuthenticodeSignature C:\TB520\drv\%1.cat; '%1: ' + $s.Status + ' ' + $s.StatusMessage; if ($s.Status -ne 'Valid') { exit 1 }" >> %LOG% 2>&1
+if errorlevel 1 exit /b 0
+pnputil /add-driver C:\TB520\drv\%1.inf /install >> %LOG% 2>&1
 exit /b 0
 '''
 SETUPCOMPLETE = r'''@echo off
@@ -153,6 +160,18 @@ def patch_system(path):
     h.commit(None)
 
 
+def certificate(reg):
+    """The certificate of drivers/tb520pogo/sign.sh (DER) out of its registry file: property 32 of the store entry."""
+    text = Path(reg).read_bytes().decode('utf-16')
+    blob = bytes.fromhex(re.search(r'"Blob"=hex:([0-9a-f,]+)', text)[1].replace(',', ''))
+    at = 0
+    while at < len(blob):
+        kind, _, size = struct.unpack_from('<III', blob, at); at += 12
+        if kind == 32 and blob[at:at + 1] == b'\x30': return blob[at:at + size]
+        at += size
+    stop(f'no certificate in {reg}')
+
+
 def crlf(path, text, bom=False): Path(path).write_bytes((b'\xef\xbb\xbf' if bom else b'') + text.replace('\n', '\r\n').encode())
 
 
@@ -168,6 +187,7 @@ def main():
     need = ('tb520pogo.inf', 'tb520pogo.sys', 'tb520pogo.cat', 'tb520touch.inf', 'tb520touch.sys', 'tb520touch.cat', 'testcert.reg')
     missing = [n for n in need if not (Path(drv) / n).is_file()]
     if missing: stop(f'missing in {drv}: ' + ' '.join(missing))
+    cer = certificate(Path(drv) / 'testcert.reg')
     disk, esp_id, win_id = layout()
     index, size = edition(esd)
     print(f'{EDITION}, image {index}, {size / 2**30:.1f} GiB unpacked')
@@ -190,6 +210,7 @@ def main():
         # Our files as a second small image: wimlib keeps the volume consistent without mounting it.
         extra = t / 'extra/TB520'; (extra / 'drv').mkdir(parents=True)
         for n in need: shutil.copyfile(Path(drv) / n, extra / 'drv' / n)
+        (extra / 'drv/tb520.cer').write_bytes(cer)
         crlf(extra / 'drivers.cmd', DRIVERS_CMD); crlf(extra / 'SetupComplete.cmd', SETUPCOMPLETE)
         run('wimlib-imagex', 'capture', t / 'extra', t / 'extra.wim', 'tb520', '--compress=none', stdout=subprocess.DEVNULL)
         run('wimlib-imagex', 'apply', t / 'extra.wim', 1, win)

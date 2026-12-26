@@ -169,3 +169,7 @@ UFS0 (QCOM24A5) in the DSDT and PadUfsHandoffDxe. The existing uefi-storage/uboo
 Unit descriptors read in Linux: bLUWriteProtect LUN0 0, LUN1-4 1 (power-on), LUN5 0. PadUfsHandoffDxe now sets fPowerOnWPEn once UFSDxe runs,
 checks it by reading back (again at ExitBootServices) and restarts the tablet instead of starting Windows when the lock is not confirmed.
 Note: TB710FU-WOA reads descriptor byte 4 (bBootLunID) for this; the write-protect field is byte 5. Host model tested; not run on the device yet.
+
+2026-12-26 21:10: WINDOWS 11 STARTS FROM THE INTERNAL STORAGE. UEFI menu lists the ESP on the UFS, inbox storufs.sys runs, setup reaches the
+specialize step and our drivers.cmd. pnputil then asks "Windows can't verify the publisher": the certificate from testcert.reg is not
+trusted there, and no input device can answer. install-windows.py now uses certutil and installs only packages that verify.
