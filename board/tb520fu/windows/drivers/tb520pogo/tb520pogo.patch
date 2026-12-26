@@ -1,6 +1,6 @@
 diff -ruN a/drivers/tb710pogo/pogo_hw.c b/drivers/tb710pogo/pogo_hw.c
 --- a/drivers/tb710pogo/pogo_hw.c	2026-12-26 08:37:29.700714526 +0000
-+++ b/drivers/tb710pogo/pogo_hw.c	2026-12-26 08:37:29.725337142 +0000
++++ b/drivers/tb710pogo/pogo_hw.c	2026-12-26 09:13:12.485098222 +0000
 @@ -136,11 +136,12 @@
  /* ---- GCC: gcc@0x100000, clock-sm8650.c:171-194, clock-sm8550.c:76-79 ---- */
  #define GCC_GPLL0_MODE              0x00000u
@@ -28,7 +28,7 @@ diff -ruN a/drivers/tb710pogo/pogo_hw.c b/drivers/tb710pogo/pogo_hw.c
  
  static ULONG PogoSeRd(PPOGO_HW Hw, ULONG off)
  {
-@@ -435,6 +436,10 @@
+@@ -435,6 +436,17 @@
                 Hw->TxEnIoOrig);
      WriteReg32((volatile ULONG *)(Hw->Tlmm + POGO_TLMM_GPIO(POGO_GPIO_WAKE) + POGO_TLMM_CTL),
                 Hw->WakeCtlOrig);
@@ -36,22 +36,32 @@ diff -ruN a/drivers/tb710pogo/pogo_hw.c b/drivers/tb710pogo/pogo_hw.c
 +               Hw->PowerIoOrig);
 +    WriteReg32((volatile ULONG *)(Hw->Tlmm + POGO_TLMM_GPIO(POGO_GPIO_POWER) + POGO_TLMM_CTL),
 +               Hw->PowerCtlOrig);
++}
++
++/* TB520FU: GPIO 171, 173 and 198 can belong to the LPASS island. Claim them for the CPU as Linux
++ * msm_pinmux_set_mux() does: if egpio_present (bit 11) is set, set egpio_enable (bit 12). */
++static ULONG PogoClaimPin(ULONG Ctl)
++{
++    return (Ctl & 0x800u) ? (Ctl | 0x1000u) : Ctl;
  }
  
  static BOOLEAN PogoSenseGpioConfig(PPOGO_HW Hw)
-@@ -451,7 +456,7 @@
+@@ -451,7 +463,8 @@
      ctl &= ~((POGO_TLMM_MUX_MASK << POGO_TLMM_MUX_SHIFT) |
               (POGO_TLMM_DRV_MASK << POGO_TLMM_DRV_SHIFT) |
               POGO_TLMM_PULL_MASK | POGO_TLMM_OE);
 -    ctl |= 3u; /* pull-up */
 +    /* TB520FU DTS: bias-disable on GPIO198. */
++    ctl = PogoClaimPin(ctl);
      WriteReg32((volatile ULONG *)(Hw->Tlmm + base + POGO_TLMM_CTL), ctl);
      Hw->PlugConfigured = TRUE;
      return TRUE;
-@@ -520,6 +525,21 @@
+@@ -519,7 +532,23 @@
+     ctl &= ~((POGO_TLMM_MUX_MASK << POGO_TLMM_MUX_SHIFT) |
               (POGO_TLMM_DRV_MASK << POGO_TLMM_DRV_SHIFT) |
               POGO_TLMM_PULL_MASK | POGO_TLMM_OE);
-     WriteReg32((volatile ULONG *)(Hw->Tlmm + base + POGO_TLMM_CTL), ctl);
++    ctl = PogoClaimPin(ctl);
++    WriteReg32((volatile ULONG *)(Hw->Tlmm + base + POGO_TLMM_CTL), ctl);
 +
 +    /* TB520FU: the keyboard supply is a GPIO switch. On, then 120 ms for the MCU to start,
 +     * as lenovo_kb_connect_work_fn() in the Linux driver does. */
@@ -62,15 +72,15 @@ diff -ruN a/drivers/tb710pogo/pogo_hw.c b/drivers/tb710pogo/pogo_hw.c
 +    ctl &= ~((POGO_TLMM_MUX_MASK << POGO_TLMM_MUX_SHIFT) |
 +             (POGO_TLMM_DRV_MASK << POGO_TLMM_DRV_SHIFT) |
 +             POGO_TLMM_PULL_MASK);
-+    ctl |= POGO_TLMM_OE;
++    ctl = PogoClaimPin(ctl) | POGO_TLMM_OE;
 +    WriteReg32((volatile ULONG *)(Hw->Tlmm + base + POGO_TLMM_IO),
 +               Hw->PowerIoOrig | POGO_TLMM_IO_OUT);
-+    WriteReg32((volatile ULONG *)(Hw->Tlmm + base + POGO_TLMM_CTL), ctl);
+     WriteReg32((volatile ULONG *)(Hw->Tlmm + base + POGO_TLMM_CTL), ctl);
 +    PogoDelayMs(120);
      return ok;
  }
  
-@@ -680,7 +700,8 @@
+@@ -680,7 +709,8 @@
          POGO_LOG("SE7 se_fw=0x%08X proto=%u\n", fw, proto);
          if (proto != GENI_SE_UART_PROTO) {
              POGO_LOG("SE7 not UART (proto=%u); trying wrapper protocol select\n", proto);
