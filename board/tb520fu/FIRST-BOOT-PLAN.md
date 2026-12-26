@@ -125,3 +125,9 @@ this kernel is built with __ARM_AMP__ (patch 0023). Fix: tools/adt-cpu-clusters.
 2026-12-26 18:35, with cluster types: 975 traced calls, processor_bootstrap passes, arm_vm_init and pmap_bootstrap finish. Then "preemption
 disable timeout exceeded: 75.980 ms >= 5.0 ms" in arm_vm_init: caused by the tracer's slow drawing, not by the port. The tracer
 now draws a fraction of that and no longer hooks arm_vm_init.
+
+2026-12-26 18:41, light tracer: XNU PRINTS ITS OWN VERBOSE LOG on the panel (vc-text=1). Memory, zones, Edge scheduler with 1+7 further cores,
+corecrypto self-tests (all passed) and IOKit start. Then "CPU configuration in device tree is invalid" @AppleARMCPU.cpp:111.
+Cause: /arm-io in our ADT is empty, so ArmCpu cannot map the GIC, its start fails and Apple's CPU class takes the cores.
+tools/update-macos-image.py adds /arm-io/intc and switches off TB710FU-tuned drivers that start by default. Not tested yet.
+Storage: SourceStorage.cpp returns at once unless native-source-storage=1, which this image does not pass; no UFS node in the ADT.
