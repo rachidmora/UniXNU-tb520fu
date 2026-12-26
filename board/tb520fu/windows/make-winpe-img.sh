@@ -1,26 +1,40 @@
 #!/bin/bash
-# Run on the tablet, in Linux. Makes /winpe/winpe.img from an official Windows 11 ARM64 ISO:
+# Run on the tablet, in Linux. Makes /winpe/winpe.img from an official Windows 11 ARM64 ISO or ESD:
 # a GPT disk image with one FAT32 partition holding the Windows boot files and boot.wim. Changes no partition.
-# usage: sudo bash make-winpe-img.sh /path/to/Win11_Arm64.iso
+# usage: sudo bash make-winpe-img.sh /path/to/windows.iso-or-esd
 set -euo pipefail
-ISO=${1:?usage: sudo bash make-winpe-img.sh Win11_Arm64.iso}
+ISO=${1:?usage: sudo bash make-winpe-img.sh windows.iso-or-esd}
 OUT=${OUT:-/winpe/winpe.img}
 MAX=$((0x60000000))     # the UEFI's WinPE_Disk region
 [ "$(id -u)" = 0 ] || { echo "run with sudo" >&2; exit 1; }
 [ -f "$ISO" ] || { echo "no such file: $ISO" >&2; exit 1; }
 for t in mkfs.fat mcopy mmd sfdisk; do command -v "$t" >/dev/null || { echo "missing $t: apt install mtools dosfstools fdisk" >&2; exit 1; }; done
 
-M=$(mktemp -d); FAT=
-trap 'mountpoint -q "$M" && umount "$M"; rmdir "$M"; [ -z "$FAT" ] || rm -f "$FAT"' EXIT
-mount -o loop,ro "$ISO" "$M"
+mkdir -p "$(dirname "$OUT")"
+M=$(mktemp -d "$(dirname "$OUT")/tmp.XXXXXX"); FAT=
+trap 'if mountpoint -q "$M"; then umount "$M"; fi; rm -rf --one-file-system "$M"; [ -z "$FAT" ] || rm -f "$FAT"' EXIT
+if [ "$(head -c 5 "$ISO")" = MSWIM ]; then
+  # Microsoft ESD: image 1 = setup media files, 2 = Windows PE, 3 = Windows Setup. boot.wim is rebuilt from 2 and 3.
+  command -v wimlib-imagex >/dev/null || { echo "missing wimlib-imagex: apt install wimtools" >&2; exit 1; }
+  wimlib-imagex info "$ISO" 1 | grep -q "Windows Setup Media" || { echo "image 1 is not Windows Setup Media" >&2; exit 1; }
+  for i in 2 3; do
+    wimlib-imagex info "$ISO" $i | grep -qE "Architecture: *ARM64" || { echo "image $i is not ARM64" >&2; exit 1; }
+  done
+  wimlib-imagex apply "$ISO" 1 "$M" --no-acls
+  WIMOUT=$(find "$M" -maxdepth 1 -iname sources -print -quit); [ -n "$WIMOUT" ] || { WIMOUT="$M/sources"; mkdir "$WIMOUT"; }
+  rm -f "$WIMOUT/boot.wim"
+  wimlib-imagex export "$ISO" 2 "$WIMOUT/boot.wim" --compress=LZX
+  wimlib-imagex export "$ISO" 3 "$WIMOUT/boot.wim" --boot
+else
+  mount -o loop,ro "$ISO" "$M"
+fi
 ci() { find "$M" -ipath "$M/$1" -print -quit; }
 LOADER=$(ci efi/boot/bootaa64.efi); BCD=$(ci efi/microsoft/boot/bcd); SDI=$(ci boot/boot.sdi); WIM=$(ci sources/boot.wim); FONTS=$(ci efi/microsoft/boot/fonts)
-for f in "$LOADER" "$BCD" "$SDI" "$WIM"; do [ -f "$f" ] || { echo "not a Windows ARM64 ISO (missing a boot file)" >&2; exit 1; }; done
+for f in "$LOADER" "$BCD" "$SDI" "$WIM"; do [ -f "$f" ] || { echo "not Windows ARM64 setup media (missing a boot file)" >&2; exit 1; }; done
 
 NEED=$(( $(stat -c %s "$WIM") + $(stat -c %s "$SDI") + 48*1024*1024 ))
 MIB=$(( NEED / 1048576 + 1 ))
 [ $(( (MIB + 2) * 1048576 )) -le "$MAX" ] || { echo "boot.wim is too large for the 1.5 GiB window ($MIB MiB)" >&2; exit 1; }
-mkdir -p "$(dirname "$OUT")"
 FAT="$OUT.fat"
 rm -f "$FAT" "$OUT"
 truncate -s "${MIB}M" "$FAT"
