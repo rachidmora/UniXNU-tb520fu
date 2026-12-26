@@ -91,3 +91,7 @@ control and input configuration devices are all "Started". The touchpad moves th
 (same NT36532, same SPI controller 0xA90000, same GPIO 161/162). Changed: panel size and orientation as in Linux, FIFO instead
 of DMA, clocks and pins set by the driver. U-Boot turns on LDO14 (3.2 V). DSDT gets TBTP0520. The chip also drives the panel:
 a failed firmware load may turn the screen black until the next restart.
+
+2026-12-26 12:26, first touch test (5058aa5): the driver starts, clock and SPI firmware (0x102) look right, but the first
+3-byte transfer never completes in FIFO mode (mirq 0, status 0x41). The log appears only after about 20 s. Next version uses
+SE DMA as TB710FU-WOA does, with an SMMU context for SID 0xA3 that maps only the two buffer pages. It also logs IF_DISABLE_RO.

@@ -48,12 +48,12 @@ if [ -n "$DRV" ]; then
     'drvload X:\tb520\tb520vhfpe.inf' 'set R1=%errorlevel%' 'drvload X:\tb520\tb520pogo.inf' 'set R2=%errorlevel%' \
     'ping -n 4 127.0.0.1 >nul' 'drvload X:\tb520\tb520vhfpe.inf' 'set R3=%errorlevel%' \
     'set R4=none' 'if exist X:\tb520\tb520touch.inf drvload X:\tb520\tb520touch.inf' 'if exist X:\tb520\tb520touch.inf set R4=%errorlevel%' \
-    'echo drvload results: %R1% %R2% %R3% touch %R4%' 'echo TOUCH TEST, 20 seconds: tap the TOP LEFT corner, then the BOTTOM RIGHT corner, then swipe.' 'set T0=%time%' 'ping -n 21 127.0.0.1 >nul' \
+    'echo drvload results: %R1% %R2% %R3% touch %R4%' 'echo TOUCH TEST, 30 seconds: tap the TOP LEFT corner, then the BOTTOM RIGHT corner, then swipe.' 'set T0=%time%' 'ping -n 31 127.0.0.1 >nul' \
     'cls' 'echo === waited from %T0% to %time%' \
     'echo === SETUP ERRORS' \
     'for /f "usebackq tokens=1,*" %%a in ("X:\Windows\INF\setupapi.dev.log") do if "%%a"=="!!!" echo %%b' \
     'echo === DEVICES, drvload results: %R1% %R2% %R3% touch %R4%' \
-    'pnputil /enum-devices /problem' \
+    'pnputil /enum-devices /problem' 'pnputil /enum-devices /instanceid ACPI\TBTP0520\0' \
     'echo === TOUCH LOG' \
     'if exist X:\Windows\tb520touch.log (type X:\Windows\tb520touch.log) else (echo NO TOUCH LOG)' \
     'echo === END' \
