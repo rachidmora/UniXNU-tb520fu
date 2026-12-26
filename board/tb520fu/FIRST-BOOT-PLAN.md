@@ -160,3 +160,6 @@ linux 104.0 GiB; all small partitions together 3.57 GiB. TB710FU-WOA drives the 
 (QCOM24A5, 0x1D84000 length 0x15000, GSIV 297). Plan: small-partition backup, then userdata smaller, new Windows partition, linux not moved.
 2026-12-26 20:19: backup-small.py on the device: 117 parts verified, 0.30 GiB. windows/make-room.py prepared (plan by default; userdata 105.5 -> 25 GiB,
 win_esp 0.5, windows 80 GiB, linux entry unchanged). Tested on sparse disk images only; not applied.
+2026-12-26 20:30: make-room.py applied on the device by the owner: both tables written and read back.
+windows/install-windows.py: applies Windows 11 Pro (26100, the owner's ESD) to partitions 18/19 from Linux, TB710FU-WOA method. Not run yet.
+Next: DSDT storage device QCOM24A5, UFSHC.IE cleared at ExitBootServices, power-on write protection of LUN1-4 if the device supports it.
