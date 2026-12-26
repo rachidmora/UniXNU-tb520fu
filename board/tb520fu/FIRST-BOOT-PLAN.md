@@ -108,3 +108,7 @@ Success for this stage = XNU verbose text on screen. Without a root disk it shou
 validated; exiting boot services" and the green handoff bar appears. That proves ExitBootServices returned and DarwinEnter started,
 not that XNU runs. No text after it is expected: without vc-text=1 the kernel log goes only to the USB serial console.
 Next: same image with vc-text=1, and look for /dev/ttyACM0 on the USB host.
+
+2026-12-26 13:08, same image with vc-text=1: still only the green bar, no /dev/ttyACM0 on the phone. So the stop is between
+DarwinEnter and PE_init_console. Next: tools/probe-macos-kernel.py puts UniXNU's own entry marks (blue, magenta) and its panic
+screen into the kernel in the image.
