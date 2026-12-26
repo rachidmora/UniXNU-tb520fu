@@ -51,6 +51,7 @@
   DEFINE PAD_RAMDISK_ONLY        = 0
   DEFINE PAD_STORAGE             = 0
   DEFINE PAD_ACPI                = 0
+  DEFINE PAD_WINDOWS_UFS         = 0
   DEFINE PAD_CHARGER_ADSP        = 0
   DEFINE PAD_UFS_BOOT            = 0
   DEFINE PAD_UFS_STOCK_HEAP       = 0
@@ -177,6 +178,9 @@
 !endif
 !if $(PAD_ACPI) == 1
   tb520fuPkg/Drivers/PadWinPeDiskDxe/PadWinPeDiskDxe.inf
+!endif
+!if $(PAD_WINDOWS_UFS) == 1
+  tb520fuPkg/Drivers/PadUfsHandoffDxe/PadUfsHandoffDxe.inf
 !endif
   UniXNUPkg/Application/UniXNU/UniXNU.inf
   UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf

@@ -163,3 +163,5 @@ win_esp 0.5, windows 80 GiB, linux entry unchanged). Tested on sparse disk image
 2026-12-26 20:30: make-room.py applied on the device by the owner: both tables written and read back.
 windows/install-windows.py: applies Windows 11 Pro (26100, the owner's ESD) to partitions 18/19 from Linux, TB710FU-WOA method. Not run yet.
 Next: DSDT storage device QCOM24A5, UFSHC.IE cleared at ExitBootServices, power-on write protection of LUN1-4 if the device supports it.
+2026-12-26 20:35: install-windows.py check passed on the device. New UEFI build mode "windows" (firmware/build-on-vps.sh windows -> uefi-windows.img):
+UFS0 (QCOM24A5) in the DSDT and PadUfsHandoffDxe. The existing uefi-storage/uboot-uefi images keep the DSDT without storage. Not built yet.

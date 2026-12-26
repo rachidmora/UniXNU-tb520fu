@@ -148,27 +148,37 @@ ramdisk() {
 # UFS-capable image, first step towards Windows: stock storage drivers in the order TB710FU-WOA uses on the same SoC.
 # Restores the Mu tree afterwards, so the other build modes stay unchanged.
 storage() {
-  step "UFS storage build (PAD_STORAGE, TB710FU-WOA driver order)"
+  IMAGE=${IMAGE:-uefi-storage}
+  step "UFS storage build (PAD_STORAGE, TB710FU-WOA driver order): $IMAGE"
   prepare
   D="$MU/Platforms/Lenovo/tb520fuPkg/tb520fu.dsc"
   cp "$D" "$D.orig"
   sed -i -e 's/DEFINE PAD_RAMDISK_ONLY *= 0/DEFINE PAD_RAMDISK_ONLY        = 1/' \
          -e 's/DEFINE PAD_STORAGE *= 0/DEFINE PAD_STORAGE             = 1/' \
          -e "s/DEFINE PAD_ACPI *= 0/DEFINE PAD_ACPI                = ${ACPI:-1}/" \
+         -e "s/DEFINE PAD_WINDOWS_UFS *= 0/DEFINE PAD_WINDOWS_UFS         = ${WINDOWS_UFS:-0}/" \
          -e "s/DEFINE PAD_KEYS *= 0/DEFINE PAD_KEYS                = ${KEYS:-1}/" "$D"
+  if [ "${WINDOWS_UFS:-0}" = 1 ]; then
+    # only in the Mu tree; prepare() copies the table without storage back before every other build
+    cp "$HERE/Platforms/Lenovo/tb520fuPkg/AcpiTables/DSDT-storage.aml" "$MU/Platforms/Lenovo/tb520fuPkg/AcpiTables/DSDT.aml"
+  fi
   STORAGE_PATCHES="mu-smmu-ufs-only mu-simplefb-display-clocks mu-lanai-actlr"
   for p in $STORAGE_PATCHES; do git -C "$MU" apply --check "$HERE/patches/$p.patch"; done
   storage_restore() {
     for p in $STORAGE_PATCHES; do git -C "$MU" apply -R "$HERE/patches/$p.patch" 2>/dev/null || true; done
     cp "$D.orig" "$D"
+    cp "$HERE/Platforms/Lenovo/tb520fuPkg/AcpiTables/DSDT.aml" "$MU/Platforms/Lenovo/tb520fuPkg/AcpiTables/DSDT.aml"
   }
   trap storage_restore EXIT
   for p in $STORAGE_PATCHES; do git -C "$MU" apply "$HERE/patches/$p.patch"; done
   rm -f "$MU"/Mu-tb520fu-*.img
   build
   mkdir -p "$HOME/tb/win"
-  cp "$MU"/Mu-tb520fu-0.img "$HOME/tb/win/uefi-storage.img"
-  ls -l "$HOME/tb/win/uefi-storage.img"; sha256sum "$HOME/tb/win/uefi-storage.img"
+  cp "$MU"/Mu-tb520fu-0.img "$HOME/tb/win/$IMAGE.img"
+  ls -l "$HOME/tb/win/$IMAGE.img"; sha256sum "$HOME/tb/win/$IMAGE.img"
 }
 
-case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; usblog) usblog ;; native) native ;; rail) rail ;; marks) marks ;; ramdisk) ramdisk ;; storage) storage ;; *) echo "usage: $0 prepare|dtb|build|usblog|native|rail|marks|ramdisk|storage"; exit 2 ;; esac
+# The same, but Windows gets the internal storage (UFS0 in the DSDT). Only for Windows installed by windows/install-windows.py.
+windows() { WINDOWS_UFS=1; ACPI=1; IMAGE=uefi-windows; storage; }
+
+case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; usblog) usblog ;; native) native ;; rail) rail ;; marks) marks ;; ramdisk) ramdisk ;; storage) storage ;; windows) windows ;; *) echo "usage: $0 prepare|dtb|build|usblog|native|rail|marks|ramdisk|storage|windows"; exit 2 ;; esac

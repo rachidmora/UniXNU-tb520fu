@@ -4,6 +4,8 @@
 Structure and field values follow deinthoedoka/TB710FU-WOA (MIT), bootloader/acpi-tools/p1_fix/gen_tables.py, which boots
 Windows on the same SoC. Difference: all 8 cores are listed (MPIDR 0x000..0x700, read from the TB520FU's own devicetree).
 The DSDT describes only the CPUs and the keyboard cover (TBKB0520, windows/drivers/tb520pogo) and the touchscreen (TBTP0520, windows/drivers/tb520touch). UFS is left out on purpose: Windows PE must not be able to touch the internal storage.
+A second file, DSDT-storage.aml, adds the UFS controller for the Windows that is installed on its own partition. Only the UEFI build
+mode "windows" uses it. The device is a copy of TB710FU-WOA's UFS0 (inbox storufs.sys): QCOM24A5, 0x1D84000 length 0x15000, GSIV 297.
 """
 import argparse
 import struct
@@ -68,7 +70,26 @@ def package_length(content):
     return bytes([0x40 | total & 0xF, total >> 4])
 
 
-def dsdt():
+def name(key, value):
+    return b"\x08" + key + value
+
+
+def device(key, body):
+    body = key + body
+    return b"\x5b\x82" + package_length(len(body)) + body
+
+
+def ufs():
+    crs = struct.pack("<BHBII", 0x86, 9, 1, 0x01D84000, 0x15000)       # Memory32Fixed, read/write
+    crs += struct.pack("<BHBBI", 0x89, 6, 0x01, 1, 297)                # Interrupt: consumer, level, active high, exclusive
+    crs += b"\x79\x00"
+    buffer = b"\x0a" + bytes([len(crs)]) + crs
+    unit = device(b"DEV0", name(b"_ADR", b"\x0a\x08") + name(b"_RMV", b"\x00"))
+    return device(b"UFS0", name(b"_HID", b"\x0dQCOM24A5\x00") + name(b"_UID", b"\x00") + name(b"_CCA", b"\x01") +
+                  name(b"_CRS", b"\x11" + package_length(len(buffer)) + buffer) + unit)
+
+
+def dsdt(storage=False):
     devices = b""
     for uid in range(len(MPIDRS)):
         body = b"CPU%X" % uid + b"\x08_HID\x0dACPI0007\x00" + b"\x08_UID\x0c" + struct.pack("<I", uid)
@@ -77,6 +98,8 @@ def dsdt():
     devices += b"\x5b\x82" + package_length(len(body)) + body
     body = b"TCH0" + b"\x08_HID\x0dTBTP0520\x00" + b"\x08_UID\x00"
     devices += b"\x5b\x82" + package_length(len(body)) + body
+    if storage:
+        devices += ufs()
     body = b"\\_SB_" + devices
     return table(b"DSDT", 2, b"\x10" + package_length(len(body)) + body)
 
@@ -86,7 +109,7 @@ def main():
     p.add_argument("--out", required=True, type=Path)
     out = p.parse_args().out
     out.mkdir(parents=True, exist_ok=True)
-    for name, data in (("FACP", fadt()), ("APIC", madt()), ("GTDT", gtdt()), ("DSDT", dsdt())):
+    for name, data in (("FACP", fadt()), ("APIC", madt()), ("GTDT", gtdt()), ("DSDT", dsdt()), ("DSDT-storage", dsdt(True))):
         assert sum(data) % 256 == 0 and struct.unpack_from("<I", data, 4)[0] == len(data), name
         (out / f"{name}.aml").write_bytes(data)
         print(name, len(data), "bytes, checksum ok")
