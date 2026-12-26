@@ -47,7 +47,7 @@ rm -rf "$WORK"; mkdir -p "$WORK/stage/EFI/UniXNU/Payloads" "$(dirname "$OUT")"
 
 # Boot arguments for the first test: minimal, verbose, no TB710FU display code
 # (tb710fu-gop is NOT set), no native UFS root (no storage driver is active yet).
-ARGS="-v debug=0x14e serial=3 kt_fixed_zones=120 -no_slto_panic use_contiguous_hint=0 smp=1 no-lc=1 timebase-hz=24000000 kc-segment-release=0 disable-watchdogd=1 vm_compression_limit=524288 armcpu-edge=1 armcpu-spi-ipi=1 armcpu-self-ipi=1 tb710fu-cdc=1 $EXTRA_ARGS"
+ARGS="-v debug=0x14e serial=3 kt_fixed_zones=120 -no_slto_panic use_contiguous_hint=0 smp=1 no-lc=1 timebase-hz=24000000 kc-segment-release=0 disable-watchdogd=1 vm_compression_limit=524288 armcpu-edge=1 armcpu-spi-ipi=1 armcpu-self-ipi=1 tb710fu-cdc=1 vc-text=1 $EXTRA_ARGS"
 
 cat > "$WORK/stage/EFI/UniXNU/unixnu.toml" <<EOF
 version = 1

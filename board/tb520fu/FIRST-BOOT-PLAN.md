@@ -103,3 +103,8 @@ chip id 0E0004326503, firmware loaded, screen stayed on. About 120 reports per s
 system. New Milestone 1 route, NOT TESTED: tools/make-macos-disk.sh wraps the kernel payload in a GPT disk image, which U-Boot loads
 from /winpe/winpe.img exactly like the Windows image. The UEFI menu searches every FAT volume for EFI/UniXNU/unixnu.toml.
 Success for this stage = XNU verbose text on screen. Without a root disk it should end at "Still waiting for root device" or a panic.
+
+2026-12-26 13:01, macos.img ee35f816...: the UniXNU menu finds the entry, DarwinBoot loads the kernel (pa 0x960004000), prints "inputs
+validated; exiting boot services" and the green handoff bar appears. That proves ExitBootServices returned and DarwinEnter started,
+not that XNU runs. No text after it is expected: without vc-text=1 the kernel log goes only to the USB serial console.
+Next: same image with vc-text=1, and look for /dev/ttyACM0 on the USB host.
