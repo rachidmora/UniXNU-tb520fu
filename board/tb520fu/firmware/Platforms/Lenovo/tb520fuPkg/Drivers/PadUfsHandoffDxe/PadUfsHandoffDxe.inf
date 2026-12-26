@@ -15,10 +15,18 @@
 
 [LibraryClasses]
   BaseLib
+  BaseMemoryLib
+  CacheMaintenanceLib
   DebugLib
   IoLib
   UefiBootServicesTableLib
   UefiDriverEntryPoint
+  UefiLib
+  UefiRuntimeServicesTableLib
+
+[Protocols]
+  gEfiBlockIoProtocolGuid
+  gEfiSimpleFileSystemProtocolGuid
 
 [Depex]
   TRUE

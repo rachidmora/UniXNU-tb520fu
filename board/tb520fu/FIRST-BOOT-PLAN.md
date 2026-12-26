@@ -165,3 +165,7 @@ windows/install-windows.py: applies Windows 11 Pro (26100, the owner's ESD) to p
 Next: DSDT storage device QCOM24A5, UFSHC.IE cleared at ExitBootServices, power-on write protection of LUN1-4 if the device supports it.
 2026-12-26 20:35: install-windows.py check passed on the device. New UEFI build mode "windows" (firmware/build-on-vps.sh windows -> uefi-windows.img):
 UFS0 (QCOM24A5) in the DSDT and PadUfsHandoffDxe. The existing uefi-storage/uboot-uefi images keep the DSDT without storage. Not built yet.
+2026-12-26 20:39: install-windows.py finished on the device (171,556 files, start files read back equal). uefi-windows.img builds.
+Unit descriptors read in Linux: bLUWriteProtect LUN0 0, LUN1-4 1 (power-on), LUN5 0. PadUfsHandoffDxe now sets fPowerOnWPEn once UFSDxe runs,
+checks it by reading back (again at ExitBootServices) and restarts the tablet instead of starting Windows when the lock is not confirmed.
+Note: TB710FU-WOA reads descriptor byte 4 (bBootLunID) for this; the write-protect field is byte 5. Host model tested; not run on the device yet.
