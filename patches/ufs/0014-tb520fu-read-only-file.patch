@@ -1,0 +1,444 @@
+Subject: [PATCH] TB520FU: read-only build whose root image is a file on the Linux partition
+
+Upstream-Ref: UniXNU/ShengUfs@8f7ea0f20edef952a62233275c2e1ac659f281e2 (applies after 0013)
+With TB520FU_READ_ONLY_FILE=1 one gate in front of the doorbell passes only a short list of reading requests, the
+write/flush/RPMB/log/store entry points refuse, and LBAs come from the file map in /chosen (ReadOnlyFile.h). Without the
+macro the driver is unchanged. tests/ReadOnlyFile.cpp drives the real command path against a model device.
+
+diff --git a/NativeUfs.cpp b/NativeUfs.cpp
+index e9dcbd4..dd35c3e 100644
+--- a/NativeUfs.cpp
++++ b/NativeUfs.cpp
+@@ -3,6 +3,7 @@
+ // native-ufs-probe=1 is present. This is a register probe, not a storage driver.
+ #include <IOKit/IOService.h>
+ #include <IOKit/IOPlatformExpert.h>
++#include <IOKit/IODeviceTreeSupport.h>
+ #include <IOKit/storage/IOBlockStorageDevice.h>
+ #include <IOKit/storage/IOStorageDeviceCharacteristics.h>
+ #include <IOKit/storage/IOStorageProtocolCharacteristics.h>
+@@ -1005,6 +1006,9 @@ static bool hostInterruptMode (void);
+ static void hostWaitCompletion (unsigned slot, uint32_t seen, uint64_t started);
+ static void hostWaitDone (uint64_t started);
+ static uint64_t hostDmaAddress (const void *va);
++#if TB520FU_READ_ONLY_FILE
++#include "ReadOnlyFile.h"
++#endif
+ #include "RootCommands.h"
+ 
+ // ---- Completion interrupt ------------------------------------------------------------------------------------------
+@@ -2887,8 +2891,77 @@ static void mediaReportThread (void *, wait_result_t)
+   panic ("%s", gMediaReport);
+ }
+ 
++#if TB520FU_READ_ONLY_FILE
++// The extents of the root image file, from the hardware description the loader hands over.
++static bool loadFileMap (void)
++{
++  if (gFileExtents) return true;
++  IORegistryEntry *chosen = IORegistryEntry::fromPath ("/chosen", gIODTPlane);
++  OSData *map = chosen ? OSDynamicCast (OSData, chosen->getProperty ("tb520fu-file-map")) : nullptr;
++  const bool ok = map && ufsFileMapParse (static_cast<const uint8_t *> (map->getBytesNoCopy ()), map->getLength ());
++  printf ("TB520FU file: map %s, %u bytes, %u extents, %llu blocks\n", ok ? "accepted" : "missing or refused",
++          map ? map->getLength () : 0U, gFileExtents, gFileBlocks);
++  OSSafeReleaseNULL (chosen);
++  return ok;
++}
++
++// tb520fu-file-test=1: read the whole file, compare its SHA-256 with the one Linux computed, publish nothing.
++extern "C" { volatile uint32_t tb520fu_file_test_done = 0; }
++static void testFileRead (void)
++{
++  tb520fu_file_test_done = 1;
++  if (!loadFileMap ()) return;
++  const char *why = "";
++  printf ("TB520FU file: starting the storage controller\n");
++  if (!hostBringUp (&why)) {
++    printf ("TB520FU file: controller start failed: %s (stage %s)\n", why, gRootDiagnostic.stage ? gRootDiagnostic.stage : "-");
++    return;
++  }
++  printf ("TB520FU file: controller ready, reading %llu blocks\n", gFileBlocks);
++  SHA256_CTX context;
++  uint8_t digest[32];
++  SHA256_Init (&context);
++  uint64_t started = mach_absolute_time (), ns = 0;
++  for (uint64_t at = 0; at < gFileBlocks;) {
++    const uint32_t blocks = gFileBlocks - at < kDataMax / 4096 ? static_cast<uint32_t> (gFileBlocks - at) : kDataMax / 4096;
++    const IOReturn status = hostRead4k (0, kFileFirst + at, blocks, gScratch);
++    if (status != kIOReturnSuccess) {
++      printf ("TB520FU file: read failed at block %llu: %x (scsi %x sense %06x protocol %u)\n", at, status, gRootDiagnostic.scsi,
++              gRootDiagnostic.sense, gRootDiagnostic.protocol);
++      return;
++    }
++    SHA256_Update (&context, gScratch, blocks * 4096U);
++    at += blocks;
++  }
++  SHA256_Final (digest, &context);
++  absolutetime_to_nanoseconds (mach_absolute_time () - started, &ns);
++  printf ("TB520FU file: sha256 %08x%08x... %s, %llu ms\n", be32w (digest), be32w (digest + 4),
++          memcmp (digest, gFileSha256, 32) == 0 ? "MATCHES" : "DIFFERS", ns / 1000000);
++  // The gate, on the live path: a write and a read outside the file must both be refused before the doorbell.
++  const uint32_t before = gRootDiagnostic.command;
++  uint8_t write10[10] = { 0x2a, 0, 0, 0, 0, 1, 0, 0, 1, 0 };
++  uint32_t scsi = 0;
++  bool pooled = false;
++  const UfsSlot slot = hostSlotTake (&pooled);
++  const IOReturn writeStatus = hostScsiDir (slot, 0, write10, 10, 1, 4096, 1000, &scsi);
++  hostSlotGive (slot, pooled);
++  const IOReturn readStatus = hostRead4k (0, 1, 1, gScratch);
++  printf ("TB520FU file: write %s, read outside the file %s, commands sent for them: %u\n",
++          writeStatus == kIOReturnNotPrivileged ? "refused" : "NOT REFUSED",
++          readStatus == kIOReturnNotPrivileged ? "refused" : "NOT REFUSED", gRootDiagnostic.command - before);
++}
++#endif
++
+ bool NativeUfs::start (IOService *provider)
+ {
++#if TB520FU_READ_ONLY_FILE
++  unsigned fileTest = 0;
++  if (PE_parse_boot_argn ("tb520fu-file-test", &fileTest, sizeof (fileTest)) && fileTest == 1) {
++    testFileRead ();
++    return false;
++  }
++  if (!loadFileMap ()) return false;
++#endif
+   unsigned probe = 0, rootMode = 0;
+   PE_parse_boot_argn ("native-ufs-probe", &probe, sizeof (probe));
+   PE_parse_boot_argn ("native-ufs-root", &rootMode, sizeof (rootMode));
+@@ -2897,6 +2970,9 @@ bool NativeUfs::start (IOService *provider)
+       rootPartition[0] != '\0') {
+     gRootPartitionName = rootPartition;
+   }
++#if TB520FU_READ_ONLY_FILE
++  probe = 0;   // the probe modes have a command path of their own, without the gate
++#endif
+   native_ufs_probe_requested = probe != 0;
+   // Default: match for observability only, never touch the controller. Hardware work runs once,
+   // from the root-device personality; the ufshc nub match stays observation-only.
+diff --git a/ReadOnlyFile.h b/ReadOnlyFile.h
+new file mode 100644
+index 0000000..329e0b5
+--- /dev/null
++++ b/ReadOnlyFile.h
+@@ -0,0 +1,85 @@
++// SPDX-License-Identifier: BSD-2-Clause-Patent
++#pragma once
++// TB520FU: the root image is an ordinary file on the Linux partition, and this driver may only read.
++//
++// 1. ufsCommandReads: the single gate in front of the doorbell (hostIssue). A command passes only when it is on the short list
++//    below; everything else (WRITE, UNMAP, FORMAT, SECURITY PROTOCOL OUT, every query that is not a read) is refused unsent.
++// 2. The file map: the file's extents, computed on Linux and handed over in /chosen "tb520fu-file-map". The rest of the driver sees
++//    the file as one run of LBAs from kFileFirst on, far above any LBA of the device; ufsFileExtent turns them into real ones.
++//    Real LBAs outside the file are refused as well: no partition table or other partition is read.
++static constexpr uint64_t kFileFirst = 0x80000000ULL;   // 4096-byte LBAs: 8 TiB
++static constexpr unsigned kFileExtentsMax = 512;
++static constexpr uint32_t kFileMapMagic = 0x46303235U;  // "520F"
++struct UfsFileExtent { uint32_t lba, blocks; };
++static UfsFileExtent gFileExtent[kFileExtentsMax];
++static unsigned gFileExtents = 0;
++static uint64_t gFileBlocks = 0;
++static uint8_t gFileSha256[32];                         // of the whole file, for the read test
++
++// `upiu` is the request the slot is about to send, `direction` its data direction (0 none, 1 to the device, 2 from the device).
++static bool ufsCommandReads (const uint8_t *upiu, uint32_t direction)
++{
++  if (direction != 0 && direction != 2) return false;
++  switch (upiu[0]) {
++    case 0x00: return direction == 0;                   // NOP OUT
++    case 0x16:                                          // QUERY REQUEST: standard read function, read opcodes only
++      return direction == 0 && upiu[5] == 0x01 && (upiu[12] == 0x01 || upiu[12] == 0x03 || upiu[12] == 0x05);
++    case 0x01: break;                                   // COMMAND
++    default: return false;                              // task management, DATA OUT and all others
++  }
++  if (upiu[1] & 0x20) return false;                     // the W flag: data to the device
++  const uint8_t *cdb = upiu + 16;
++  switch (cdb[0]) {
++    case 0x00: return direction == 0;                   // TEST UNIT READY
++    case 0x03: case 0x12: case 0x25: case 0x28: case 0xa0: return direction == 2;   // REQUEST SENSE, INQUIRY, READ CAPACITY, READ(10), REPORT LUNS
++    case 0x1b: return direction == 0 && upiu[2] == 0xd0 && cdb[4] == 0x10;           // START STOP UNIT: wake the device, nothing else
++    default: return false;
++  }
++}
++
++static uint32_t ufsMap32 (const uint8_t *at)
++{
++  return uint32_t (at[0]) | (uint32_t (at[1]) << 8) | (uint32_t (at[2]) << 16) | (uint32_t (at[3]) << 24);
++}
++
++// Little endian: u32 magic, u32 version 1, u32 extents, u32 blocks of the file, u32 first and last LBA of the partition that holds
++// the file, sha256 of the file, then {u32 lba, u32 blocks} per extent in file order. Accepts a map as a whole or not at all.
++static constexpr unsigned kFileMapHeader = 56;
++static bool ufsFileMapParse (const uint8_t *map, size_t length)
++{
++  gFileExtents = 0; gFileBlocks = 0;
++  if (!map || length < kFileMapHeader || ufsMap32 (map) != kFileMapMagic || ufsMap32 (map + 4) != 1) return false;
++  const uint32_t count = ufsMap32 (map + 8), blocks = ufsMap32 (map + 12), first = ufsMap32 (map + 16), last = ufsMap32 (map + 20);
++  if (!count || count > kFileExtentsMax || length != kFileMapHeader + 8ULL * count || !blocks || blocks >= kFileFirst ||
++      !first || last < first || last >= kFileFirst) return false;
++  uint64_t sum = 0;
++  for (unsigned i = 0; i < count; ++i) {
++    const uint32_t lba = ufsMap32 (map + kFileMapHeader + 8 * i), run = ufsMap32 (map + kFileMapHeader + 8 * i + 4);
++    if (!run || lba < first || lba > last || run > last - lba + 1) return false;
++    for (unsigned j = 0; j < i; ++j)
++      if (lba < uint64_t (gFileExtent[j].lba) + gFileExtent[j].blocks && gFileExtent[j].lba < uint64_t (lba) + run) return false;
++    gFileExtent[i] = { lba, run };
++    sum += run;
++  }
++  if (sum != blocks) return false;
++  for (unsigned i = 0; i < 32; ++i) gFileSha256[i] = map[24 + i];
++  gFileBlocks = blocks;
++  gFileExtents = count;
++  return true;
++}
++
++// The real LBA of `lba` in the file and how many of `blocks` follow it without a break. 0 = not in the file.
++static uint32_t ufsFileExtent (uint64_t lba, uint32_t blocks, uint64_t *real)
++{
++  if (lba < kFileFirst || !blocks || lba - kFileFirst >= gFileBlocks || blocks > gFileBlocks - (lba - kFileFirst)) return 0;
++  uint64_t at = lba - kFileFirst;
++  for (unsigned i = 0; i < gFileExtents; ++i) {
++    if (at < gFileExtent[i].blocks) {
++      const uint64_t left = gFileExtent[i].blocks - at;
++      *real = gFileExtent[i].lba + at;
++      return left < blocks ? static_cast<uint32_t> (left) : blocks;
++    }
++    at -= gFileExtent[i].blocks;
++  }
++  return 0;
++}
+diff --git a/RootCommands.h b/RootCommands.h
+index 0f4c2a4..7aa981a 100644
+--- a/RootCommands.h
++++ b/RootCommands.h
+@@ -96,6 +96,9 @@ static IOReturn hostIssue (const UfsSlot &slot, uint32_t direction, uint32_t dat
+                            uint32_t *ocs, const UfsPrd *prd = nullptr, unsigned prds = 0, const void *buffer = nullptr)
+ {
+   *ocs = 15;
++#if TB520FU_READ_ONLY_FILE
++  if (!ufsCommandReads (slot.ucd, direction)) return kIOReturnNotPrivileged;
++#endif
+   if (prds > kMaxPrds || (prds && !buffer)) return kIOReturnBadArgument;
+   if (!timeoutUs || dataBytes > (prds ? kXferMax : kDataMax) || (dataBytes & 3) ||
+       (dataBytes ? (direction != 1 && direction != 2) : direction != 0)) return kIOReturnBadArgument;
+@@ -486,6 +489,22 @@ static IOReturn hostRead4k (uint8_t lun, uint64_t lba, uint32_t blocks, void *ds
+   if (!gHost.ready || !dst || !blocks || lba > 0xffffffffULL - (blocks - 1)) {
+     return kIOReturnBadArgument;
+   }
++#if TB520FU_READ_ONLY_FILE
++  // Only LBAs of the file exist here; a read that crosses extents is split at their ends.
++  uint64_t real = 0;
++  const uint32_t run = lun == 0 ? ufsFileExtent (lba, blocks, &real) : 0;
++  if (!run) return kIOReturnNotPrivileged;
++  if (run < blocks) {
++    for (uint32_t done = 0; done < blocks;) {
++      const uint32_t part = ufsFileExtent (lba + done, blocks - done, &real);
++      if (!part) return kIOReturnNotPrivileged;
++      IOReturn status = hostRead4k (lun, lba + done, part, static_cast<uint8_t *> (dst) + uint64_t (done) * 4096);
++      if (status != kIOReturnSuccess) return status;
++      done += part;
++    }
++    return kIOReturnSuccess;
++  }
++#endif
+   UfsPrd prd[kMaxPrds];
+   const unsigned prds = blocks <= kXferMax / 4096 ? hostBuildPrds (dst, uint64_t (blocks) * 4096, prd) : 0;
+   if (!prds && blocks > kDataMax / 4096) {
+@@ -500,6 +519,9 @@ static IOReturn hostRead4k (uint8_t lun, uint64_t lba, uint32_t blocks, void *ds
+   }
+   bool pooled;
+   const UfsSlot slot = hostSlotTake (&pooled);
++#if TB520FU_READ_ONLY_FILE
++  lba = real;
++#endif
+   gRootDiagnostic.lba = lba;
+   __atomic_fetch_add (prds ? &gDirectCommands : &gStagedCommands, 1, __ATOMIC_RELAXED);
+   uint8_t cdb[10] = { 0x28, 0, uint8_t (lba >> 24), uint8_t (lba >> 16), uint8_t (lba >> 8), uint8_t (lba),
+@@ -526,6 +548,9 @@ static uint64_t gStoreFirst = 0, gStoreBlocks = 0, gLogFirst = 0, gLogBlocks = 0
+ 
+ static bool hostLogOpen (uint64_t first, uint64_t blocks)
+ {
++#if TB520FU_READ_ONLY_FILE
++  return false;
++#endif
+   if (gLogOpen || !blocks || first > 0xffffffffULL || blocks > 0xffffffffULL - first) return false;
+   if (gStoreOpen && first < gStoreFirst + gStoreBlocks && gStoreFirst < first + blocks) return false;
+   gLogFirst = first;
+@@ -536,12 +561,18 @@ static bool hostLogOpen (uint64_t first, uint64_t blocks)
+ 
+ static bool hostInWindow (uint64_t lba, uint32_t blocks)
+ {
++#if TB520FU_READ_ONLY_FILE
++  return false;   // no window is writable
++#endif
+   if (gStoreOpen && lba >= gStoreFirst && lba - gStoreFirst < gStoreBlocks && blocks <= gStoreBlocks - (lba - gStoreFirst)) return true;
+   return gLogOpen && lba >= gLogFirst && lba - gLogFirst < gLogBlocks && blocks <= gLogBlocks - (lba - gLogFirst);
+ }
+ 
+ static bool hostStoreOpen (uint64_t first, uint64_t blocks)
+ {
++#if TB520FU_READ_ONLY_FILE
++  return false;
++#endif
+   if (gStoreOpen || !blocks || first > 0xffffffffULL || blocks > 0xffffffffULL - first) return false;
+   if (gLogOpen && first < gLogFirst + gLogBlocks && gLogFirst < first + blocks) return false;
+   gStoreFirst = first;
+@@ -640,6 +671,9 @@ static IOReturn hostRpmbScsi (const uint8_t *cdb, uint32_t cdbLen, unsigned dire
+ {
+   if (!gHost.ready || !cdb || !cdbLen || cdbLen > 16 || direction > 2 || bytes > kDataMax || (bytes & 3) ||
+       (bytes ? (!direction || !buf) : direction)) return kIOReturnBadArgument;
++#if TB520FU_READ_ONLY_FILE
++  return kIOReturnUnsupported;   // the replay protected area is not touched at all
++#endif
+   if (cdb[0] != 0x00 && cdb[0] != 0xa2 && cdb[0] != 0xb5) return kIOReturnUnsupported;
+   bool pooled;
+   const UfsSlot slot = hostSlotTake (&pooled);
+diff --git a/RootLayout.h b/RootLayout.h
+index 235b05b..7e736f1 100644
+--- a/RootLayout.h
++++ b/RootLayout.h
+@@ -62,8 +62,16 @@ static bool rootEntryUsed (const uint8_t *entry)
+ // manifest at its first block. Read-only. Returns false only if the GPT itself is unusable.
+ static bool findRootLayout (RootLayout *layout, const char **why)
+ {
+-  gRootDiagnostic.stage = "GPT header";
+   bzero (layout, sizeof (*layout));
++#if TB520FU_READ_ONLY_FILE
++  if (!gFileExtents) {
++    *why = "no file map";
++    return false;
++  }
++  layout->userdataFirst = kFileFirst;
++  layout->userdataLast = kFileFirst + gFileBlocks - 1;
++#else
++  gRootDiagnostic.stage = "GPT header";
+   if (hostRead4k (0, 1, 1, gScratch) != kIOReturnSuccess) {
+     *why = "GPT header read";
+     return false;
+@@ -148,6 +156,7 @@ static bool findRootLayout (RootLayout *layout, const char **why)
+     *why = "no userdata partition";
+     return false;
+   }
++#endif
+   gRootDiagnostic.first = layout->userdataFirst;
+   gRootDiagnostic.last = layout->userdataLast;
+   gRootDiagnostic.stage = "root manifest";
+diff --git a/tests/ReadOnlyFile.cpp b/tests/ReadOnlyFile.cpp
+new file mode 100644
+index 0000000..43255ed
+--- /dev/null
++++ b/tests/ReadOnlyFile.cpp
+@@ -0,0 +1,114 @@
++// SPDX-License-Identifier: BSD-2-Clause-Patent
++// The TB520FU read-only build: the real command path against a model device that records every doorbell.
++#define TB520FU_READ_ONLY_FILE 1
++constexpr unsigned kIOReturnNotPrivileged = 0xe00002c1;
++#include <cstddef>
++#include <cstdint>
++#include "../ReadOnlyFile.h"
++#include "RootCommandsBridge.cpp"
++#include <array>
++#include <random>
++#include <vector>
++static std::array<uint8_t,kDmaBytes> device;
++static std::array<uint32_t,64> registers;
++static uint64_t now;
++static unsigned doorbells;
++static bool sentOther;
++static std::vector<std::pair<uint32_t,uint32_t>> reads;
++static uint8_t content(uint32_t lba,unsigned at) { return uint8_t(lba*31+at*7+(lba>>8)); }
++static uint64_t io(unsigned op,uint64_t address,uint64_t value,void *bytes) {
++  if (op==0) return registers.at(address/4);
++  if (op==1) {
++    if (address==0x20) registers[8]&=~uint32_t(value); else registers.at(address/4)=uint32_t(value);
++    if (address==0x58) {
++      ++doorbells; registers[0x58/4]=0;
++      const unsigned slot=unsigned(__builtin_ctz(uint32_t(value)))/2;
++      uint8_t *cmd=device.data()+ufsSlotUcdOffset(slot), *rsp=cmd+kRspOffset;
++      if (cmd[0]==1 && cmd[16]==0x28) {
++        const uint32_t lba=loadBe32(cmd+18), n=uint32_t(cmd[23])<<8|cmd[24];
++        reads.push_back({lba,n});
++        for (uint32_t b=0;b<n;++b) for (unsigned i=0;i<4096;++i) device[ufsSlotDataOffset(slot)+b*4096+i]=content(lba+b,i);
++      } else if (!(cmd[0]==0x16 && cmd[5]==1) && !(cmd[0]==1 && (cmd[16]==0 || cmd[16]==0x1b))) sentOther=true;
++      memset(rsp,0,512); memcpy(rsp,cmd,32); rsp[0]=cmd[0]+0x20; rsp[1]=0;
++      if (cmd[0]==1) putBe32(rsp+12,0);
++      if (cmd[0]==0x16) rsp[10]=rsp[11]=0;
++      *reinterpret_cast<uint32_t *>(device.data()+ufsSlotUtrdOffset(slot)+8)=0;
++    }
++  }
++  if (op==2) memcpy(device.data()+(address-gHost.phys),bytes,value);
++  if (op==3) memcpy(bytes,device.data()+(address-gHost.phys),value);
++  if (op==4) return now;
++  if (op==5) now+=value;
++  return 0;
++}
++static void reset() {
++  device.fill(0); registers.fill(0); now=0; doorbells=0; sentOther=false; reads.clear();
++  registers[0x34/4]=1; registers[0x30/4]=15; registers[0x60/4]=1; ufs_test_reset(io,0x8cb5e9000);
++}
++static void put(std::vector<uint8_t> &m,uint32_t v) { for (unsigned i=0;i<4;++i) m.push_back(uint8_t(v>>(8*i))); }
++static std::vector<uint8_t> map(const std::vector<std::pair<uint32_t,uint32_t>> &e,uint32_t first,uint32_t last) {
++  uint32_t blocks=0; for (auto &x:e) blocks+=x.second;
++  std::vector<uint8_t> m; put(m,kFileMapMagic); put(m,1); put(m,uint32_t(e.size())); put(m,blocks); put(m,first); put(m,last);
++  for (unsigned i=0;i<32;++i) m.push_back(uint8_t(i));
++  for (auto &x:e) { put(m,x.first); put(m,x.second); }
++  return m;
++}
++static bool parse(const std::vector<uint8_t> &m) { return ufsFileMapParse(m.data(),m.size()); }
++int main() {
++  // 1. Every request header the gate can see: exactly the listed ones pass, whatever the LUN and flags.
++  unsigned passed=0;
++  for (unsigned type=0;type<256;++type) for (unsigned op=0;op<256;++op) for (unsigned dir=0;dir<4;++dir)
++    for (unsigned lun: {0U,5U,0xc4U,0xd0U}) for (unsigned flags: {0U,0x20U,0x40U,0x60U}) for (unsigned fn: {0U,1U,0x81U}) for (unsigned pc: {0U,0x10U,0x30U}) {
++      uint8_t u[32]={}; u[0]=uint8_t(type); u[1]=uint8_t(flags); u[2]=uint8_t(lun); u[5]=uint8_t(fn);
++      if (type==0x16) u[12]=uint8_t(op); else u[16]=uint8_t(op);
++      u[20]=uint8_t(pc);
++      bool want=false;
++      if (type==0) want=dir==0;
++      if (type==0x16) want=dir==0 && fn==1 && (op==1||op==3||op==5);
++      if (type==1 && !(flags&0x20)) {
++        if (op==0) want=dir==0;
++        if (op==3||op==0x12||op==0x25||op==0x28||op==0xa0) want=dir==2;
++        if (op==0x1b) want=dir==0 && lun==0xd0 && pc==0x10;
++      }
++      assert(ufsCommandReads(u,dir)==want); passed+=want;
++    }
++  assert(passed);
++  // 2. Through the real command functions: no write, flush, RPMB or power-off command reaches the doorbell.
++  assert(parse(map({{1000,8},{5000,40},{2000,3}},900,6000)));
++  reset(); std::vector<uint8_t> buf(64*4096);
++  const uint8_t bad[]={0x04,0x08,0x0a,0x15,0x1d,0x2a,0x2e,0x35,0x3b,0x42,0x55,0x8a,0x91,0xa2,0xb5};
++  for (uint8_t op: bad) for (unsigned dir=0;dir<3;++dir) for (uint8_t lun: {uint8_t(0),uint8_t(0xc4),uint8_t(0xd0)}) {
++    uint8_t cdb[10]={op}; uint32_t scsi; assert(hostScsiDir(ufsSlot(0),lun,cdb,10,dir,dir?4096:0,1000,&scsi)==kIOReturnNotPrivileged);
++  }
++  uint8_t stop[6]={0x1b,0,0,0,0x30,0}; uint32_t scsi; assert(hostScsi(0xd0,stop,6,false,0,1000,&scsi)==kIOReturnNotPrivileged);
++  assert(!ufs_test_store_open(kFileFirst,8) && !ufs_test_log_open(kFileFirst,8));
++  gStoreOpen=true; gStoreFirst=0; gStoreBlocks=0xffffffff;      // even with a window forced open
++  assert(ufs_test_write(0,kFileFirst,1,buf.data())!=0 && ufs_test_write(0,1000,1,buf.data())!=0 && ufs_test_sync()!=0);
++  uint8_t out[12]={0xb5}; assert(hostRpmbScsi(out,12,1,buf.data(),512,&scsi)!=0);
++  assert(doorbells==0 && !ufs_test_poisoned());
++  // 3. Reads: only the file, at the right places, also across extents.
++  for (uint64_t lba: {uint64_t(0),uint64_t(1),uint64_t(1000),kFileFirst-1,kFileFirst+51}) assert(ufs_test_read(0,lba,1,buf.data())!=0);
++  assert(ufs_test_read(0,kFileFirst+50,2,buf.data())!=0 && ufs_test_read(1,kFileFirst,1,buf.data())!=0 && doorbells==0);
++  std::mt19937 r(1);
++  for (unsigned round=0;round<300;++round) {
++    std::vector<std::pair<uint32_t,uint32_t>> e; std::vector<uint32_t> real; uint32_t at=900+r()%50;
++    for (unsigned n=1+r()%20;n;--n) { uint32_t len=1+r()%(r()%2?3:90); e.push_back({at,len}); at+=len+1+r()%100; }
++    const uint32_t last=at; for (size_t i=e.size();i>1;--i) std::swap(e[i-1],e[r()%i]);
++    for (auto &x:e) for (uint32_t b=0;b<x.second;++b) real.push_back(x.first+b);
++    assert(parse(map(e,900,last)));
++    for (unsigned k=0;k<20;++k) {
++      reset(); const uint32_t from=r()%real.size(), n=1+r()%std::min<size_t>(real.size()-from,300);
++      std::vector<uint8_t> d(n*4096); assert(ufs_test_read(0,kFileFirst+from,n,d.data())==0);
++      for (uint32_t b=0;b<n;++b) for (unsigned i: {0U,1U,2047U,4095U}) assert(d[b*4096+i]==content(real[from+b],i));
++      assert(!sentOther);
++    }
++  }
++  // 4. Maps that must be refused.
++  auto good=map({{1000,8},{5000,40}},900,6000); assert(parse(good));
++  for (size_t cut: {size_t(0),size_t(8),good.size()-1}) assert(!ufsFileMapParse(good.data(),cut) && !gFileExtents);
++  for (unsigned at: {0U,4U,8U,12U}) { auto m=good; m[at]^=1; assert(!parse(m) && !gFileExtents); }
++  assert(!parse(map({{899,8}},900,6000)) && !parse(map({{5999,3}},900,6000)) && !parse(map({{1000,8},{1007,2}},900,6000)));
++  assert(!parse(map({{1000,0}},900,6000)) && !parse(map({},900,6000)));
++  reset(); assert(ufs_test_read(0,kFileFirst,1,buf.data())!=0 && doorbells==0);
++  puts("PASS: read-only gate over all request types, no write/flush/RPMB doorbell, file-only reads across extents, bad maps refused");
++}

@@ -18,6 +18,7 @@ extern "C" IOService *native_ufs_source_create(void);
 extern "C" bool native_source_root_policies_load(void);
 extern "C" volatile uint32_t native_ufs_root_step;
 extern "C" const char *volatile native_ufs_root_failure;
+extern "C" volatile uint32_t tb520fu_file_test_done;
 extern "C" int native_ufs_store_write(uint64_t block, uint32_t count, const void *src);
 
 // ShengUfsPort@8f7ea0f2 provides native_ufs_store_write_cached() natively.
@@ -76,7 +77,10 @@ extern "C" void native_source_storage_start(void)
     TB710FU_SS_STEP("base-class-lookup-done");
 
     TB710FU_SS_STEP("root-policy-begin");
-    if (!native_source_root_policies_load())
+    // The TB520FU read test publishes no disk, so it needs no root policy.
+    unsigned fileTest = 0;
+    PE_parse_boot_argn("tb520fu-file-test", &fileTest, sizeof(fileTest));
+    if (fileTest != 1 && !native_source_root_policies_load())
         panic("TB710FU SourceStorage: root policy handoff authentication failed");
     TB710FU_SS_STEP("root-policy-done");
 
@@ -137,6 +141,11 @@ extern "C" void native_source_storage_start(void)
             step = storageDriver->start(provider) ? nullptr : "start";
             if (!step) TB710FU_SS_STEP("ufs-start-done");
         }
+    }
+    if (fileTest == 1 && tb520fu_file_test_done) {
+        printf("TB520FU file: test finished, no disk published\n");
+        provider->release();
+        return;
     }
     // Failure after hardware acquisition must keep the driver's DMA allocation
     // alive. NativeUfs owns transactional queue/SMMU recovery, so never detach

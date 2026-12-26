@@ -143,3 +143,14 @@ kernel-ctrr-to-be-enabled confirmed. Next: a root disk that does not touch the e
 2026-12-26 18:58: the kernel's USB serial console enumerates on this tablet (1209:0001 seen by the phone), so the TB710FU rails, eUSB2 PHY and
 DWC3 code work here unchanged. The phone kernel has no CDC-ACM driver; tools/maclog.py reads the log through usbfs instead (not tested on the phone yet).
 2026-12-26 18:58: maclog.py works on the phone: full text log, "stage=ready failure=-", configured=1 dtr=1. Kernel still alive at the root wait.
+
+## Root disk as a file on the Linux partition (not run on the device yet)
+
+patches/ufs/0014 builds the UFS driver with TB520FU_READ_ONLY_FILE=1. One gate in front of the doorbell passes only NOP, read queries,
+TEST UNIT READY, REQUEST SENSE, INQUIRY, READ CAPACITY, READ(10), REPORT LUNS and the wake-up START STOP UNIT. WRITE, SYNCHRONIZE CACHE,
+UNMAP, FORMAT, MODE SELECT and SECURITY PROTOCOL OUT (RPMB) are refused before they are sent, and only LBAs of the mapped file can be read.
+tools/macos-file.py finds the file's blocks (FIEMAP + btrfs chunk tree), proves them against the raw disk and puts the map in /chosen.
+The driver still takes over the UFS host controller and its SMMU stream (registers only).
+First device test: a 64 MiB test file, tb520fu-file-test=1: the kernel reads it, compares the SHA-256 and publishes no disk.
+Do not run btrfs balance or defragment between macos-file.py and the boot.
+Host tests: tests/ReadOnlyFile.cpp (gate over all request types, no write doorbell, reads across extents, bad maps), with g++ and clang++.

@@ -79,13 +79,51 @@ def new_args(text):
     return text, line
 
 
-def main():
-    if len(sys.argv) != 2: sys.exit(__doc__)
-    env, disk = dict(os.environ, MTOOLS_SKIP_CHECK='1'), sys.argv[1] + '@@1M'
+def mtools(image):
+    env, disk = dict(os.environ, MTOOLS_SKIP_CHECK='1'), image + '@@1M'
     def read(name): return subprocess.run(['mtype', '-i', disk, name], stdout=subprocess.PIPE, env=env, check=True).stdout
     def write(name, data):
         subprocess.run(['mcopy', '-o', '-i', disk, '-', name], input=data, env=env, check=True)
         assert read(name) == data, f'read-back of {name} differs'
+    return read, write
+
+
+def put_file_map(data, file_map):
+    tree, _ = adt.parse(data)
+    chosen = next(c for c in tree[1] if adt.get(c, b'name') == b'chosen\0')
+    chosen[0][:] = [p for p in chosen[0] if p[0].split(b'\0')[0] != b'tb520fu-file-map']
+    chosen[0].append(prop('tb520fu-file-map', file_map))
+    return adt.pack(tree)
+
+
+STORAGE = ('native-source-storage', 'native-ufs-root', 'tb520fu-file-test')
+
+
+def storage_args(text, extra):
+    m = re.search(r'(?m)^args = "(.*)"$', text)
+    line = ' '.join([w for w in m[1].split() if w.split('=')[0] not in STORAGE] + extra)
+    assert 'data-persist' not in line and len(line) < 1000
+    text = text[:m.start(1)] + line + text[m.end(1):]
+    tomllib.loads(text)
+    return text, line
+
+
+def set_file_map(image, file_map, extra):
+    """Storage arguments go only into an image whose kernel has the read-only storage driver."""
+    read, write = mtools(image)
+    kernel = read('::/EFI/UniXNU/Payloads/kernel.macho')
+    if b'TB520FU file: map ' not in kernel or b'tb520fu-file-map' not in kernel:
+        sys.exit('STOP: the kernel in this image does not have the read-only storage driver. Image not changed.')
+    new = put_file_map(read(ADT), file_map)
+    text, line = storage_args(read(TOML).decode(), extra)
+    write(ADT, new); write(TOML, text.encode())
+    print(f'file map ({len(file_map)} bytes) and storage arguments written to {image}')
+    print('kernel arguments:', line)
+
+
+def main():
+    if len(sys.argv) != 2: sys.exit(__doc__)
+    read, write = mtools(sys.argv[1])
     check_live_gic()
     old = read(ADT)
     new = add_chosen(add_gic(adt.add_clusters(old)))

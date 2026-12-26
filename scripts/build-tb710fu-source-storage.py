@@ -219,7 +219,7 @@ OSDefineOperatorMethods(IOBlockStorageDevice)
     osx.write_text('#include <TargetConditionals.h>\n#undef TARGET_OS_OSX\n#define TARGET_OS_OSX 1\n')
     includes = [output, output / 'headers/include', verified_root / 'include', virtio_block,
                 tree / '.cache/xnu-work/osfmk']
-    flags = ['-DNATIVE_UFS_SOURCE_API=1', '-DNATIVE_VERIFIED_BLOCK=1',
+    flags = ['-DTB520FU_READ_ONLY_FILE=1', '-DNATIVE_UFS_SOURCE_API=1', '-DNATIVE_VERIFIED_BLOCK=1',
              '-DNATIVE_VERIFIED_BLOCK_MULTI_POLICY=1', '-DNATIVE_VERIFIED_POLICY_HANDOFF=1',
              '-DTB710FU_UFS_NO_BOOT_OBSERVER=1', '-include', str(osx)]
     patches = adapter.PATCHES

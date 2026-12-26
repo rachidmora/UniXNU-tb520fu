@@ -20,6 +20,8 @@ PATCHES = (
     # 32-slot IRQ-driven completion, zero-copy DMA, 16-slot bounce pool, adaptive spin,
     # 4 MiB APFS transfer limits, 10s/15s SCSI timeouts, and tb710fu-root-partition.
     ROOT / 'patches/ufs/0013-tb710fu-sm8650-ufs4-irq-zerocopy.patch',
+    # TB520FU: no command that changes the device, root image read from a file on the Linux partition.
+    ROOT / 'patches/ufs/0014-tb520fu-read-only-file.patch',
 )
 
 
@@ -50,7 +52,7 @@ def run_host_tests(stage, output_dir, patches=PATCHES):
     version = subprocess.check_output([*compiler, '--version'], text=True).strip()
     report = {'compiler': version, 'upstream_revision': PIN, 'tests': [],
               'board_patches': [{'path': str(p.relative_to(ROOT)), 'sha256': sha(p)} for p in patches]}
-    for name in ('SmmuTakeover', 'RootCommands'):
+    for name in ('SmmuTakeover', 'RootCommands', 'ReadOnlyFile'):
         source = stage / 'tests' / f'{name}.cpp'
         executable = stage / f'{name}-host-test'
         command = [*compiler, '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror',
@@ -159,7 +161,7 @@ def main():
         host_tests = run_host_tests(stage, output_dir)
         source_file = stage / 'NativeUfs.cpp'
         output = output_dir / 'NativeUfs.o'
-        flags = ['-DNATIVE_UFS_SOURCE_API=1', '-DNATIVE_VERIFIED_BLOCK=1',
+        flags = ['-DTB520FU_READ_ONLY_FILE=1', '-DNATIVE_UFS_SOURCE_API=1', '-DNATIVE_VERIFIED_BLOCK=1',
                  '-DNATIVE_VERIFIED_BLOCK_MULTI_POLICY=1', '-DNATIVE_VERIFIED_POLICY_HANDOFF=1']
         target_path = framework / 'scripts/kernel_target.py'
         spec = importlib.util.spec_from_file_location('tb710fu_ufs_kernel_target', target_path)
