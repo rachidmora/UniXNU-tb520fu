@@ -45,10 +45,8 @@ if [ -n "$DRV" ]; then
   printf '[LaunchApps]\r\n%%SYSTEMROOT%%\\System32\\cmd.exe, "/k X:\\tb520\\start.cmd"\r\n' > "$S/winpeshl.ini"
   printf '%s\r\n' '@echo off' 'mode con cols=150 lines=50 >nul 2>nul' 'wpeinit' 'reg import X:\tb520\testcert.reg' \
     'drvload X:\tb520\tb520pogo.inf' \
-    'echo drvload result: %errorlevel%' 'echo Reading the driver log, 15 seconds...' 'ping -n 16 127.0.0.1 >nul' \
-    'cls' 'echo === DEVICE' \
-    'reg query HKLM\SYSTEM\CurrentControlSet\Services\tb520pogo\Enum' \
-    'reg query HKLM\SYSTEM\CurrentControlSet\Enum\ACPI\TBKB0520 /s /v ConfigFlags' \
+    'echo drvload result: %errorlevel%' 'echo Reading the driver log, 15 seconds. Press some keys now.' 'set T0=%time%' 'ping -n 16 127.0.0.1 >nul' \
+    'cls' 'echo === waited from %T0% to %time%' \
     'echo === DRIVER LOG' \
     'if exist X:\Windows\tb520pogo.log (type X:\Windows\tb520pogo.log) else (echo NO DRIVER LOG)' \
     'echo === END' \

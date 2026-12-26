@@ -67,3 +67,8 @@ Next: input (USB host or NT36532 touch), then UFS in the DSDT, only after backup
 
 Keyboard driver, first try 2026-12-26: Windows PE starts, drvload refuses the package with 0xe000022f (no catalog). The
 driver never ran. Fix: sign.sh now makes and signs tb520pogo.cat; the test image imports the test certificate at start.
+
+Keyboard driver on hardware, 2026-12-26 11:29: device starts, plug detected, GPIO10/11 muxed, SE2 already has UART firmware
+(se_fw 0x206, proto 2), 921600 baud set, wake bytes written without error. No frame received, no key.
+Difference to Linux: the Windows driver waits for the heartbeat before it sends "power on" (6a 03 36 01 00); a sleeping
+keyboard sends none. Changed to the Linux order, plus TX pull-up as in the DTS. Not proven yet.
