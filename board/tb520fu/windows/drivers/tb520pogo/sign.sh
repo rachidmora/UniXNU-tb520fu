@@ -6,8 +6,37 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-$HOME/tb/win/drv/out}; KEYDIR=${KEYDIR:-$HOME/tb/win/testkey}
 for t in osslsigncode git make gcc openssl python3; do command -v $t >/dev/null || { echo "missing $t: apt install osslsigncode git make gcc openssl python3" >&2; exit 1; }; done
 umask 077; mkdir -p "$KEYDIR"
-[ -f "$KEYDIR/key.pem" ] || openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 3650 -subj "/CN=TB520FU Test" \
-  -addext "extendedKeyUsage=codeSigning" -addext "keyUsage=critical,digitalSignature" -keyout "$KEYDIR/key.pem" -out "$KEYDIR/cert.pem" 2>/dev/null
+[ -f "$KEYDIR/key.pem" ] || openssl genrsa -out "$KEYDIR/key.pem" 2048 2>/dev/null
+# "openssl req -x509" adds CA:TRUE. Windows (not Windows PE) refuses such a certificate as a signer: "basic constraint extension
+# has not been observed". So: CA:FALSE, and valid from 2024 on, because Windows on this tablet has no clock and starts in 2024.
+if [ ! -f "$KEYDIR/cert.pem" ] || openssl x509 -in "$KEYDIR/cert.pem" -noout -text | grep -q "CA:TRUE"; then
+  CA=$(mktemp -d "$KEYDIR/ca.XXXXXX"); : > "$CA/db"; openssl rand -hex 16 | sed 's/^./4/' > "$CA/serial"
+  cat > "$CA/cnf" <<EOF
+[ca]
+default_ca = c
+[c]
+database = $CA/db
+serial = $CA/serial
+new_certs_dir = $CA
+default_md = sha256
+policy = p
+x509_extensions = v
+[p]
+commonName = supplied
+[v]
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature
+extendedKeyUsage = codeSigning
+subjectKeyIdentifier = hash
+[req]
+distinguished_name = d
+[d]
+EOF
+  openssl req -new -config "$CA/cnf" -key "$KEYDIR/key.pem" -subj "/CN=TB520FU Test Signing" -out "$CA/req"
+  openssl ca -batch -selfsign -notext -config "$CA/cnf" -keyfile "$KEYDIR/key.pem" -in "$CA/req" -startdate 20240101000000Z -enddate 20361231000000Z \
+    -out "$KEYDIR/cert.pem" 2>"$CA/log" || { cat "$CA/log" >&2; exit 1; }
+  echo "new test certificate:"; openssl x509 -in "$KEYDIR/cert.pem" -noout -subject -dates
+fi
 rm -f "$OUT/signed.sys"
 osslsigncode sign -h sha256 -certs "$KEYDIR/cert.pem" -key "$KEYDIR/key.pem" -in "$OUT/tb520pogo.sys" -out "$OUT/signed.sys"
 P="$OUT/tb520pogo"; mkdir -p "$P"; rm -f "$P"/*

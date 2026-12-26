@@ -176,3 +176,8 @@ trusted there, and no input device can answer. install-windows.py now uses certu
 2026-12-26 21:20: after that run Linux starts normally, check-storage: 0 duplicates, all tables ok; btrfs device stats all 0.
 drivers.log: Windows' clock said 04/01/2024, so the certificate (made 2026-12) was not valid yet. That is the cause of the prompt.
 drivers.cmd now sets the clock to the installation time first. Open: Windows has no RTC, the clock restarts in 2024 at every start.
+
+2026-12-26 21:36: WINDOWS 11 DESKTOP FROM THE INTERNAL STORAGE (setup finished, automatic logon, Start menu open). The UFS power-on lock was shown as set
+and UFSDxe's flushes on LUN 1-4 were refused with sense 07/27 (write protected). No input: drivers.log says "basic constraint extension has not been
+observed" for both catalogs. The test certificate was CA:TRUE (openssl req -x509 default). sign.sh now issues CA:FALSE, valid from 2024.
+install-windows.py: second way that signs inside Windows (TB710FU-WOA method), French keyboard layout, automatic shutdown when no input device works.

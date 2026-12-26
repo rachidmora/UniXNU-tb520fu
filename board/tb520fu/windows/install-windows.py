@@ -48,7 +48,7 @@ UNATTEND = f'''<?xml version="1.0" encoding="utf-8"?>
   </settings>
   <settings pass="oobeSystem">
     <component name="Microsoft-Windows-International-Core" {COMPONENT}>
-      <InputLocale>0409:00000409</InputLocale>
+      <InputLocale>040c:0000040c</InputLocale>
       <SystemLocale>en-US</SystemLocale>
       <UILanguage>en-US</UILanguage>
       <UserLocale>en-US</UserLocale>
@@ -82,6 +82,26 @@ UNATTEND = f'''<?xml version="1.0" encoding="utf-8"?>
   </settings>
 </unattend>
 '''
+LOCAL_SIGN = r'''# Second way, used when Windows does not accept the catalog made on Linux. Method of deinthoedoka/TB710FU-WOA (MIT), install_wifi.ps1:
+# a certificate made by this Windows itself signs the driver and a new catalog. The private key is deleted afterwards.
+param([string]$Name)
+$ErrorActionPreference = 'Stop'
+$dir = "C:\TB520\local\$Name"
+New-Item -ItemType Directory -Force $dir | Out-Null
+Copy-Item -Force "C:\TB520\drv\$Name.sys", "C:\TB520\drv\$Name.inf" $dir
+$cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=TB520FU Local $Name" -CertStoreLocation Cert:\LocalMachine\My -NotBefore ([datetime]'2024-01-01') -NotAfter ([datetime]'2036-12-31')
+$cer = "C:\TB520\local\$Name.cer"
+Export-Certificate -Cert $cert -FilePath $cer -Force | Out-Null
+foreach ($store in 'Root', 'TrustedPublisher') { Import-Certificate -FilePath $cer -CertStoreLocation "Cert:\LocalMachine\$store" | Out-Null }
+"local sys: " + (Set-AuthenticodeSignature -FilePath "$dir\$Name.sys" -Certificate $cert -HashAlgorithm SHA256).Status
+New-FileCatalog -Path $dir -CatalogFilePath "$dir\$Name.cat" -CatalogVersion 2 | Out-Null
+$status = (Set-AuthenticodeSignature -FilePath "$dir\$Name.cat" -Certificate $cert -HashAlgorithm SHA256).Status
+"local cat: $status"
+Remove-Item -Force ("Cert:\LocalMachine\My\" + $cert.Thumbprint) -DeleteKey
+if ($status -ne 'Valid') { exit 1 }
+pnputil /add-driver "$dir\$Name.inf" /install
+exit 0
+'''
 DRIVERS_CMD = r'''@echo off
 set LOG=C:\TB520\drivers.log
 echo === %DATE% %TIME% >> %LOG%
@@ -94,14 +114,19 @@ for %%n in (tb520pogo tb520touch) do call :one %%n
 exit /b 0
 :one
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$s=Get-AuthenticodeSignature C:\TB520\drv\%1.cat; '%1: ' + $s.Status + ' ' + $s.StatusMessage; if ($s.Status -ne 'Valid') { exit 1 }" >> %LOG% 2>&1
-if errorlevel 1 exit /b 0
+if errorlevel 1 goto local
 pnputil /add-driver C:\TB520\drv\%1.inf /install >> %LOG% 2>&1
+exit /b 0
+:local
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\TB520\local-sign.ps1 %1 >> %LOG% 2>&1
 exit /b 0
 '''
 SETUPCOMPLETE = r'''@echo off
 call C:\TB520\drivers.cmd
 powercfg /h off
 pnputil /enum-devices /problem > C:\TB520\problem-devices.txt 2>&1
+rem Without any input device nobody can shut Windows down: do it after 15 minutes. "shutdown /a" stops it.
+findstr /c:"TBKB0520" C:\TB520\problem-devices.txt >nul && findstr /c:"TBTP0520" C:\TB520\problem-devices.txt >nul && shutdown /s /t 900
 exit /b 0
 '''
 
@@ -215,7 +240,7 @@ def main():
         extra = t / 'extra/TB520'; (extra / 'drv').mkdir(parents=True)
         for n in need: shutil.copyfile(Path(drv) / n, extra / 'drv' / n)
         (extra / 'drv/tb520.cer').write_bytes(cer)
-        crlf(extra / 'drivers.cmd', DRIVERS_CMD.replace('INSTALLED', now)); crlf(extra / 'SetupComplete.cmd', SETUPCOMPLETE)
+        crlf(extra / 'drivers.cmd', DRIVERS_CMD.replace('INSTALLED', now)); crlf(extra / 'SetupComplete.cmd', SETUPCOMPLETE); crlf(extra / 'local-sign.ps1', LOCAL_SIGN)
         run('wimlib-imagex', 'capture', t / 'extra', t / 'extra.wim', 'tb520', '--compress=none', stdout=subprocess.DEVNULL)
         run('wimlib-imagex', 'apply', t / 'extra.wim', 1, win)
 
@@ -238,7 +263,7 @@ def main():
         for name in ('/Windows/System32/winload.efi', '/Windows/System32/ntoskrnl.exe', '/Windows/System32/drivers/storufs.sys'):
             if len(subprocess.run(['ntfscat', win, name], capture_output=True, check=True).stdout) < 100000: sys.exit(f'FAILED: {name} is missing')
     if layout() != (disk, esp_id, win_id): sys.exit('FAILED: the partition table changed')
-    print('OK: Windows is on the partition. It cannot start yet: the UEFI with storage support comes next.')
+    print('OK: Windows is on the partition. Start it with uboot-windows.img (fastboot boot).')
 
 
 if __name__ == '__main__': main()
