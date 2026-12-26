@@ -139,3 +139,6 @@ Cause: /chosen/kernel-ctrr-to-be-enabled missing (iBoot property). update-macos-
 2026-12-26 18:55: MILESTONE 2. No panic. IOKit, AMFI, AppleCredentialManager, SoftwareAES, AppleKeyStore, networking core and APFS (3288.60.7) load,
 then "Waiting on <dict> IOProviderClass IOMedia, UUID 84581E99-85BE-4957-AC53-2947E887B3E4": the kernel waits for the macOS System volume.
 kernel-ctrr-to-be-enabled confirmed. Next: a root disk that does not touch the existing partitions.
+
+2026-12-26 18:58: the kernel's USB serial console enumerates on this tablet (1209:0001 seen by the phone), so the TB710FU rails, eUSB2 PHY and
+DWC3 code work here unchanged. The phone kernel has no CDC-ACM driver; tools/maclog.py reads the log through usbfs instead (not tested on the phone yet).
