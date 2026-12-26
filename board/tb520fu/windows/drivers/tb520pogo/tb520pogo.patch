@@ -1,0 +1,265 @@
+diff -ruN a/drivers/tb710pogo/pogo_hw.c b/drivers/tb710pogo/pogo_hw.c
+--- a/drivers/tb710pogo/pogo_hw.c	2026-12-26 08:37:29.700714526 +0000
++++ b/drivers/tb710pogo/pogo_hw.c	2026-12-26 08:37:29.725337142 +0000
+@@ -136,11 +136,12 @@
+ /* ---- GCC: gcc@0x100000, clock-sm8650.c:171-194, clock-sm8550.c:76-79 ---- */
+ #define GCC_GPLL0_MODE              0x00000u
+ #define GCC_GPLL0_VOTE              0x52020u
+-#define GCC_QUP1_VOTE               0x52008u   /* CORE2X b18, CORE b19, M_AHB b20, S_AHB b21 */
+-#define GCC_QUP1_VOTE_MASK          0x003C0000u
+-#define GCC_QUP1_S7_VOTE            0x52010u   /* bit16 = GCC_QUPV3_WRAP1_S7_CLK */
+-#define GCC_QUP1_S7_VOTE_BIT        0x00010000u
+-#define GCC_QUP1_S7_CMD_RCGR        0x18770u   /* Linux gcc-sm8650.c: gcc_qupv3_wrap1_s7_clk_src */
++/* TB520FU: these are the QUP2 / SE2 values; the QUP1/S7 names are kept so the diff stays small. */
++#define GCC_QUP1_VOTE               0x52010u   /* CORE b0, S_AHB b1, M_AHB b2, CORE2X b3 */
++#define GCC_QUP1_VOTE_MASK          0x0000000Fu
++#define GCC_QUP1_S7_VOTE            0x52010u   /* bit6 = GCC_QUPV3_WRAP2_S2_CLK */
++#define GCC_QUP1_S7_VOTE_BIT        0x00000040u
++#define GCC_QUP1_S7_CMD_RCGR        0x1E280u   /* Linux gcc-sm8650.c: gcc_qupv3_wrap2_s2_clk_src */
+ /* 0x18898 is the WRAP1 QSPI reference clock RCG, not UART7. */
+ #define GCC_RCG_CFG_VAL_14P7456M    0x00002601u
+ #define GCC_RCG_M_14P7456M          0x00000300u
+@@ -157,7 +158,7 @@
+ #define WRAP_QPROG_WRITE_SEQ_STATUS 0x0Cu
+ #define WRAP_SE_CLK_SEL             0x400u
+ #define WRAP_QPROG_BASE             0x800u
+-#define POGO_SE_INDEX               7u
++#define POGO_SE_INDEX               2u
+ 
+ static ULONG PogoSeRd(PPOGO_HW Hw, ULONG off)
+ {
+@@ -435,6 +436,10 @@
+                Hw->TxEnIoOrig);
+     WriteReg32((volatile ULONG *)(Hw->Tlmm + POGO_TLMM_GPIO(POGO_GPIO_WAKE) + POGO_TLMM_CTL),
+                Hw->WakeCtlOrig);
++    WriteReg32((volatile ULONG *)(Hw->Tlmm + POGO_TLMM_GPIO(POGO_GPIO_POWER) + POGO_TLMM_IO),
++               Hw->PowerIoOrig);
++    WriteReg32((volatile ULONG *)(Hw->Tlmm + POGO_TLMM_GPIO(POGO_GPIO_POWER) + POGO_TLMM_CTL),
++               Hw->PowerCtlOrig);
+ }
+ 
+ static BOOLEAN PogoSenseGpioConfig(PPOGO_HW Hw)
+@@ -451,7 +456,7 @@
+     ctl &= ~((POGO_TLMM_MUX_MASK << POGO_TLMM_MUX_SHIFT) |
+              (POGO_TLMM_DRV_MASK << POGO_TLMM_DRV_SHIFT) |
+              POGO_TLMM_PULL_MASK | POGO_TLMM_OE);
+-    ctl |= 3u; /* pull-up */
++    /* TB520FU DTS: bias-disable on GPIO198. */
+     WriteReg32((volatile ULONG *)(Hw->Tlmm + base + POGO_TLMM_CTL), ctl);
+     Hw->PlugConfigured = TRUE;
+     return TRUE;
+@@ -520,6 +525,21 @@
+              (POGO_TLMM_DRV_MASK << POGO_TLMM_DRV_SHIFT) |
+              POGO_TLMM_PULL_MASK | POGO_TLMM_OE);
+     WriteReg32((volatile ULONG *)(Hw->Tlmm + base + POGO_TLMM_CTL), ctl);
++
++    /* TB520FU: the keyboard supply is a GPIO switch. On, then 120 ms for the MCU to start,
++     * as lenovo_kb_connect_work_fn() in the Linux driver does. */
++    base = POGO_TLMM_GPIO(POGO_GPIO_POWER);
++    Hw->PowerCtlOrig = ReadReg32((volatile ULONG *)(Hw->Tlmm + base + POGO_TLMM_CTL));
++    Hw->PowerIoOrig = ReadReg32((volatile ULONG *)(Hw->Tlmm + base + POGO_TLMM_IO));
++    ctl = Hw->PowerCtlOrig;
++    ctl &= ~((POGO_TLMM_MUX_MASK << POGO_TLMM_MUX_SHIFT) |
++             (POGO_TLMM_DRV_MASK << POGO_TLMM_DRV_SHIFT) |
++             POGO_TLMM_PULL_MASK);
++    ctl |= POGO_TLMM_OE;
++    WriteReg32((volatile ULONG *)(Hw->Tlmm + base + POGO_TLMM_IO),
++               Hw->PowerIoOrig | POGO_TLMM_IO_OUT);
++    WriteReg32((volatile ULONG *)(Hw->Tlmm + base + POGO_TLMM_CTL), ctl);
++    PogoDelayMs(120);
+     return ok;
+ }
+ 
+@@ -680,7 +700,8 @@
+         POGO_LOG("SE7 se_fw=0x%08X proto=%u\n", fw, proto);
+         if (proto != GENI_SE_UART_PROTO) {
+             POGO_LOG("SE7 not UART (proto=%u); trying wrapper protocol select\n", proto);
+-            if (!PogoWrapSelectUart(Hw)) {
++            /* TB520FU: QUP2 is shared with Bluetooth and the wrapper switch was never validated on it. */
++            if (TRUE || !PogoWrapSelectUart(Hw)) {
+                 POGO_LOG("SE7 wrapper protocol select failed\n");
+                 PogoHwCleanup(Hw);
+                 return FALSE;
+diff -ruN a/drivers/tb710pogo/pogo_hw.h b/drivers/tb710pogo/pogo_hw.h
+--- a/drivers/tb710pogo/pogo_hw.h	2026-12-26 08:37:29.700761602 +0000
++++ b/drivers/tb710pogo/pogo_hw.h	2026-12-26 08:37:29.724895219 +0000
+@@ -24,23 +24,25 @@
+ 
+ #include "pogo_compat.h"
+ 
+-#define POGO_UART_PHYS        0x00A9C000ULL
++/* TB520FU: QUP2 SE2 (uart10), values from the board DTS and Linux gcc-sm8650.c / pinctrl-sm8650.c. */
++#define POGO_UART_PHYS        0x00888000ULL
+ #define POGO_UART_SIZE        0x4000u
+-#define POGO_QUP_WRAP_PHYS    0x00AC0000ULL   /* geniqup@ac0000 */
++#define POGO_QUP_WRAP_PHYS    0x008C0000ULL   /* geniqup@8c0000 */
+ #define POGO_QUP_WRAP_SIZE    0x2000u
+ #define POGO_GCC_PHYS         0x00100000ULL
+ #define POGO_GCC_SIZE         0x100000u
+ #define POGO_TLMM_PHYS        0x0F100000ULL
+ #define POGO_TLMM_SIZE        0x100000u
+ 
+-#define POGO_GPIO_UART_TX     62u   /* QUP1 SE7 TX, TLMM function "qup1_se7" (index 1) */
+-#define POGO_GPIO_UART_RX     63u   /* QUP1 SE7 RX, TLMM function "qup1_se7" (index 1) */
+-#define POGO_GPIO_PLUG        81u   /* plug detection, pull-up, 0 = attached */
+-#define POGO_GPIO_TX_EN       100u  /* UART TX enable to keyboard MCU */
+-#define POGO_GPIO_WAKE        137u  /* keyboard wake line (not used by polling) */
++#define POGO_GPIO_UART_TX     10u   /* TLMM function "qup2_se2" (index 1) */
++#define POGO_GPIO_UART_RX     11u   /* TLMM function "qup2_se2" (index 1) */
++#define POGO_GPIO_PLUG        198u  /* plug detection, no pull, 0 = attached */
++#define POGO_GPIO_TX_EN       119u  /* UART TX enable to keyboard MCU */
++#define POGO_GPIO_WAKE        171u  /* keyboard wake line (not used by polling) */
++#define POGO_GPIO_POWER       173u  /* keyboard supply switch, 1 = on */
+ #define POGO_TLMM_MUX_QUP1_SE7 1u   /* funcs[0]=gpio, funcs[1]=qup1_se7 (pinctrl-sm8650.c) */
+ 
+-#define POGO_UART_IRQ_SPI     579u  /* GIC SPI, dtsi:57. ACPI GSIV would be 611. */
++#define POGO_UART_IRQ_SPI     584u  /* not used by polling */
+ #define POGO_UART_BAUD        921600u
+ 
+ /* TLMM, verified against pinctrl-sm8650 layout in tb710bl.c:24-29 / tb710bt.c:121-139 */
+@@ -64,6 +66,7 @@
+     ULONG  TxPinCtlOrig, RxPinCtlOrig;
+     ULONG  PlugCtlOrig, TxEnCtlOrig, WakeCtlOrig;
+     ULONG  TxEnIoOrig;
++    ULONG  PowerCtlOrig, PowerIoOrig;
+     ULONG  Oversampling;
+     ULONG  ClockDiv;
+     BOOLEAN Mapped;
+diff -ruN a/drivers/tb710pogo/tb520pogo.inf b/drivers/tb710pogo/tb520pogo.inf
+--- a/drivers/tb710pogo/tb520pogo.inf	1970-01-01 00:00:00.000000000 +0000
++++ b/drivers/tb710pogo/tb520pogo.inf	2026-12-26 08:37:29.731889752 +0000
+@@ -0,0 +1,65 @@
++;----------------------------------------------------------------------------
++; tb520pogo.inf - Lenovo TB520FU Pogo keyboard (QUP2 SE2 UART)
++;
++; KMDF function driver plus VHF lower filter on the ACPI device TBKB0520,
++; no HIDClass minidriver binding, no PM8550B/RPMh code.
++; Adapted from deinthoedoka/TB710FU-WOA drivers/tb710pogo (MIT).
++;----------------------------------------------------------------------------
++
++[Version]
++Signature   = "$WINDOWS NT$"
++Class       = HIDClass
++ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
++Provider    = %MfgName%
++CatalogFile = tb520pogo.cat
++DriverVer   = 12/19/2026,1.0.0.18
++PnpLockdown = 1
++
++[DestinationDirs]
++DefaultDestDir = 13
++
++[SourceDisksNames]
++1 = %DiskName%,,,""
++
++[SourceDisksFiles]
++tb520pogo.sys = 1,,
++
++[Manufacturer]
++%MfgName% = Standard,NTARM64
++
++[Standard.NTARM64]
++%DeviceDesc% = Tb520Pogo_Install, ACPI\TBKB0520
++
++[Tb520Pogo_Install.NT]
++CopyFiles = Tb520Pogo_Drivers
++
++[Tb520Pogo_Install.NT.HW]
++AddReg = Tb520Pogo_HW_AddReg
++
++[Tb520Pogo_HW_AddReg]
++HKR,,"LowerFilters",0x00010000,"vhf"
++
++[Tb520Pogo_Install.NT.Wdf]
++KmdfService = tb520pogo, Tb520Pogo_Wdf
++
++[Tb520Pogo_Wdf]
++KmdfLibraryVersion = 1.15
++
++[Tb520Pogo_Install.NT.Services]
++AddService = tb520pogo, 0x00000002, Tb520Pogo_Service_Inst
++
++[Tb520Pogo_Service_Inst]
++DisplayName    = %ServiceDesc%
++ServiceType    = 1
++StartType      = 3
++ErrorControl   = 1
++ServiceBinary  = %13%\tb520pogo.sys
++
++[Tb520Pogo_Drivers]
++tb520pogo.sys
++
++[Strings]
++MfgName     = "TB520FU WoA"
++DiskName    = "TB520FU Pogo Keyboard VHF Driver Disk"
++DeviceDesc  = "TB520FU Pogo Keyboard and Precision Touchpad (UART/VHF)"
++ServiceDesc = "TB520FU Pogo Keyboard VHF Driver"
+diff -ruN a/drivers/tb710pogo/tb710pogo.inf b/drivers/tb710pogo/tb710pogo.inf
+--- a/drivers/tb710pogo/tb710pogo.inf	2026-12-26 08:37:29.701301320 +0000
++++ b/drivers/tb710pogo/tb710pogo.inf	1970-01-01 00:00:00.000000000 +0000
+@@ -1,65 +0,0 @@
+-;----------------------------------------------------------------------------
+-; tb710pogo.inf - Lenovo TB710FU Pogo keyboard (QUP1 SE7 UART)
+-;
+-; ROOT-enumerated KMDF function driver plus VHF lower filter.  No ACPI node,
+-; no HIDClass minidriver binding, no PM8550B/RPMh code.  First-boot power is
+-; still supplied by the separate T5 boot_a image.
+-;----------------------------------------------------------------------------
+-
+-[Version]
+-Signature   = "$WINDOWS NT$"
+-Class       = HIDClass
+-ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+-Provider    = %MfgName%
+-CatalogFile = tb710pogo.cat
+-DriverVer   = 12/19/2026,1.0.0.18
+-PnpLockdown = 1
+-
+-[DestinationDirs]
+-DefaultDestDir = 13
+-
+-[SourceDisksNames]
+-1 = %DiskName%,,,""
+-
+-[SourceDisksFiles]
+-tb710pogo.sys = 1,,
+-
+-[Manufacturer]
+-%MfgName% = Standard,NTARM64
+-
+-[Standard.NTARM64]
+-%DeviceDesc% = Tb710Pogo_Install, ROOT\TB710POGO
+-
+-[Tb710Pogo_Install.NT]
+-CopyFiles = Tb710Pogo_Drivers
+-
+-[Tb710Pogo_Install.NT.HW]
+-AddReg = Tb710Pogo_HW_AddReg
+-
+-[Tb710Pogo_HW_AddReg]
+-HKR,,"LowerFilters",0x00010000,"vhf"
+-
+-[Tb710Pogo_Install.NT.Wdf]
+-KmdfService = tb710pogo, Tb710Pogo_Wdf
+-
+-[Tb710Pogo_Wdf]
+-KmdfLibraryVersion = 1.15
+-
+-[Tb710Pogo_Install.NT.Services]
+-AddService = tb710pogo, 0x00000002, Tb710Pogo_Service_Inst
+-
+-[Tb710Pogo_Service_Inst]
+-DisplayName    = %ServiceDesc%
+-ServiceType    = 1
+-StartType      = 3
+-ErrorControl   = 1
+-ServiceBinary  = %13%\tb710pogo.sys
+-
+-[Tb710Pogo_Drivers]
+-tb710pogo.sys
+-
+-[Strings]
+-MfgName     = "TB710FU WoA"
+-DiskName    = "TB710FU Pogo Keyboard VHF Driver Disk"
+-DeviceDesc  = "TB710FU Pogo Keyboard and Precision Touchpad (UART/VHF)"
+-ServiceDesc = "TB710FU Pogo Keyboard VHF Driver"
