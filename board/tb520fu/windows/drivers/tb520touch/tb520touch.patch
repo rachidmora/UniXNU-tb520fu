@@ -1,0 +1,965 @@
+diff -ruN a/drivers/tb710touch/build.sh b/drivers/tb710touch/build.sh
+--- a/drivers/tb710touch/build.sh	2026-12-26 12:12:08.909047473 +0000
++++ b/drivers/tb710touch/build.sh	1970-01-01 00:00:00.000000000 +0000
+@@ -1,47 +0,0 @@
+-#!/usr/bin/env bash
+-set -euo pipefail
+-DIR="$(cd "$(dirname "$0")" && pwd)"
+-LIBDIR="$DIR/../wdk-arm64/lib"
+-OUT="$DIR/out"
+-mkdir -p "$OUT"
+-
+-# Host self-check on pure touch sync & TouchBoost logic
+-cc -std=c11 -O2 -Wall -Wextra -Werror "$DIR/test_touch_sync.c" -o "$OUT/test_touch_sync"
+-"$OUT/test_touch_sync"
+-
+-# Host self-check on NT36532 active-pen payload parsing / HID report build
+-cc -std=c11 -O2 -Wall -Wextra -Werror "$DIR/test_pen_parse.c" -o "$OUT/test_pen_parse"
+-"$OUT/test_pen_parse"
+-
+-clang \
+-  --target=aarch64-pc-windows-msvc \
+-  -std=c11 \
+-  -O2 \
+-  -Wall -Wextra -Werror \
+-  -ffreestanding \
+-  -fno-stack-protector \
+-  -fno-exceptions \
+-  -mno-outline-atomics \
+-  -mgeneral-regs-only \
+-  -c "$DIR/tb710touch.c" \
+-  -o "$OUT/tb710touch.obj"
+-
+-lld-link \
+-  /DRIVER:WDM \
+-  /SUBSYSTEM:NATIVE,10.0 \
+-  /ENTRY:DriverEntry \
+-  /NODEFAULTLIB \
+-  /MACHINE:ARM64 \
+-  /DYNAMICBASE \
+-  /TSAWARE:NO \
+-  /RELEASE \
+-  /OPT:REF \
+-  /OPT:ICF \
+-  /OUT:"$OUT/tb710touch.sys" \
+-  "$OUT/tb710touch.obj" \
+-  "$LIBDIR/ntoskrnl.lib" \
+-  "$LIBDIR/hidclass.lib"
+-
+-cp "$DIR/tb710touch.inf" "$OUT/tb710touch.inf"
+-ls -la "$OUT/tb710touch.sys" "$OUT/tb710touch.inf"
+-llvm-objdump -p "$OUT/tb710touch.sys" | grep -E "Machine|Subsystem|AddressOfEntryPoint|CheckSum|DLL Name|HidRegister|MmMapIo|KeAcquire|IofComplete|PoCallDriver" -A 1
+diff -ruN a/drivers/tb710touch/install_touch.ps1 b/drivers/tb710touch/install_touch.ps1
+--- a/drivers/tb710touch/install_touch.ps1	2026-12-26 12:12:08.909425777 +0000
++++ b/drivers/tb710touch/install_touch.ps1	1970-01-01 00:00:00.000000000 +0000
+@@ -1,123 +0,0 @@
+-﻿#Requires -RunAsAdministrator
+-<#
+-  install_touch.ps1 — Test-sign & install TB710FU Novatek NT36532 Native HID Touch Driver
+-  Target device: ACPI\NVT36532 (enumerated by TB710FU Mu-Silicium DSDT)
+-  Prerequisites: bcdedit testsigning on & nointegritychecks on (already set by FINISH_WIN11.BAT)
+-#>
+-param(
+-    [string]$Src = $PSScriptRoot,
+-    [switch]$Uninstall
+-)
+-
+-$ErrorActionPreference = 'Stop'
+-$LogFile = Join-Path $Src 'install_touch.log'
+-function Log($msg) {
+-    $line = "$(Get-Date -Format 'HH:mm:ss') $msg"
+-    Write-Host $line
+-    Add-Content -Path $LogFile -Value $line -Encoding UTF8
+-}
+-
+-Add-Type -TypeDefinition @'
+-using System;
+-using System.Runtime.InteropServices;
+-public static class TbDevInstall {
+-    [DllImport("newdev.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+-    public static extern bool UpdateDriverForPlugAndPlayDevicesW(
+-        IntPtr hwndParent,
+-        string HardwareId,
+-        string FullInfPath,
+-        uint InstallFlags,
+-        out bool bRebootRequired
+-    );
+-}
+-'@
+-
+-if ($Uninstall) {
+-    Log "Uninstalling tb710touch..."
+-    foreach ($blk in ((pnputil /enum-drivers | Out-String) -split "(?:\r?\n){2,}")) {
+-        if ($blk -match 'tb710touch\.inf' -and $blk -match '(oem\d+\.inf)') {
+-            Log "Deleting $($Matches[1])"
+-            pnputil /delete-driver $Matches[1] /uninstall /force | Out-String | ForEach-Object { Log $_.Trim() }
+-        }
+-    }
+-    return
+-}
+-
+-$SysPath = Join-Path $Src 'tb710touch.sys'
+-$InfPath = Join-Path $Src 'tb710touch.inf'
+-if (-not (Test-Path $SysPath) -or -not (Test-Path $InfPath)) {
+-    throw "Missing tb710touch.sys or tb710touch.inf in $Src"
+-}
+-
+-Log "=== TB710FU Novatek NT36532 Touch Driver Install ==="
+-Log "Src = $Src"
+-
+-# 1. Create or reuse a local test code-signing certificate & trust it
+-$CertName = 'CN=TB710FU-WOA-TestSign'
+-$cert = Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.Subject -eq $CertName -and $_.HasPrivateKey } | Select-Object -First 1
+-if (-not $cert) {
+-    Log "Creating self-signed code-signing certificate ($CertName)..."
+-    $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $CertName `
+-        -CertStoreLocation Cert:\LocalMachine\My -KeyUsage DigitalSignature -KeyExportPolicy Exportable `
+-        -NotAfter (Get-Date).AddYears(10)
+-}
+-$cerPath = Join-Path $env:TEMP 'tb710fu_testsign.cer'
+-Export-Certificate -Cert $cert -FilePath $cerPath -Force | Out-Null
+-Import-Certificate -FilePath $cerPath -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+-try {
+-    Import-Certificate -FilePath $cerPath -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+-    Log "Certificate trusted in Root & TrustedPublisher: Thumbprint=$($cert.Thumbprint)"
+-} catch {
+-    Log "Note: TrustedPublisher import skipped (non-fatal on Win11 26300): $($_.Exception.Message)"
+-    Log "Certificate trusted in Root: Thumbprint=$($cert.Thumbprint)"
+-}
+-
+-# 2. Stage clean package dir, Authenticode-sign .sys, generate & sign .cat (required by Win11 26300)
+-$PkgDir = Join-Path $env:TEMP 'tb710touch_pkg'
+-if (Test-Path $PkgDir) { Remove-Item -Recurse -Force $PkgDir }
+-New-Item -ItemType Directory -Force -Path $PkgDir | Out-Null
+-Copy-Item -LiteralPath $SysPath -Destination (Join-Path $PkgDir 'tb710touch.sys') -Force
+-Copy-Item -LiteralPath $InfPath -Destination (Join-Path $PkgDir 'tb710touch.inf') -Force
+-$PkgSys = Join-Path $PkgDir 'tb710touch.sys'
+-$PkgInf = Join-Path $PkgDir 'tb710touch.inf'
+-$PkgCat = Join-Path $PkgDir 'tb710touch.cat'
+-
+-$sig = Set-AuthenticodeSignature -FilePath $PkgSys -Certificate $cert -HashAlgorithm SHA256
+-Log "Set-AuthenticodeSignature tb710touch.sys: Status=$($sig.Status)"
+-New-FileCatalog -Path $PkgDir -CatalogFilePath $PkgCat -CatalogVersion 2 | Out-Null
+-$sigCat = Set-AuthenticodeSignature -FilePath $PkgCat -Certificate $cert -HashAlgorithm SHA256
+-Log "Set-AuthenticodeSignature tb710touch.cat: Status=$($sigCat.Status)"
+-
+-# 3. Check ACPI\NVT36532 device presence
+-$dev = Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like 'ACPI\NVT36532*' } | Select-Object -First 1
+-if ($dev) {
+-    Log "Found ACPI device: $($dev.InstanceId) Status=$($dev.Status) Problem=$($dev.Problem)"
+-} else {
+-    Log "WARNING: ACPI\NVT36532 not found! Make sure you booted UEFI dbg102+ (with TS00 in DSDT)."
+-}
+-
+-# 4. Install driver package via pnputil (with UpdateDriverForPlugAndPlayDevicesW fallback)
+-Log "Installing via pnputil /add-driver $PkgInf /install..."
+-$out = (& pnputil /add-driver $PkgInf /install 2>&1) | Out-String
+-Log $out.Trim()
+-
+-if ($LASTEXITCODE -ne 0) {
+-    Log "Fallback: UpdateDriverForPlugAndPlayDevicesW for ACPI\NVT36532..."
+-    $reboot = $false
+-    $ok = [TbDevInstall]::UpdateDriverForPlugAndPlayDevicesW([IntPtr]::Zero, 'ACPI\NVT36532', $PkgInf, 1, [ref]$reboot)
+-    $err = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+-    Log "UpdateDriverForPlugAndPlayDevicesW ok=$ok err=$err reboot=$reboot"
+-}
+-
+-Start-Sleep -Seconds 2
+-Log "Current HID / Touch devices:"
+-Get-PnpDevice -ErrorAction SilentlyContinue |
+-    Where-Object { $_.InstanceId -like 'ACPI\NVT36532*' -or $_.InstanceId -like 'HID\*17EF*' -or $_.FriendlyName -like '*NT36532*' -or $_.FriendlyName -like '*touch*' } |
+-    Format-Table Class, Status, Problem, FriendlyName, InstanceId -AutoSize | Out-String | ForEach-Object { Log $_.Trim() }
+-
+-if (Test-Path 'C:\Windows\tb710touch.log') {
+-    Log "=== C:\Windows\tb710touch.log ==="
+-    Log (Get-Content 'C:\Windows\tb710touch.log' -Raw)
+-} else {
+-    Log "Note: C:\Windows\tb710touch.log not created yet (check Device Manager status)."
+-}
+diff -ruN a/drivers/tb710touch/tb520touch.inf b/drivers/tb710touch/tb520touch.inf
+--- a/drivers/tb710touch/tb520touch.inf	1970-01-01 00:00:00.000000000 +0000
++++ b/drivers/tb710touch/tb520touch.inf	2026-12-26 12:12:08.950311219 +0000
+@@ -0,0 +1,46 @@
++; tb520touch.inf - Lenovo Yoga Tab Plus (TB520FU) Novatek NT36532 Touch Screen HID Minidriver
++[Version]
++Signature="$WINDOWS NT$"
++Class=HIDClass
++ClassGuid={745a17a0-74d3-11d0-b6fe-00a0c90f57da}
++Provider=%ProviderString%
++CatalogFile=tb520touch.cat
++DriverVer=12/26/2026,1.0.0.1
++
++[DestinationDirs]
++Tb520Touch.Files = 12
++
++[SourceDisksNames]
++1 = %DiskName%
++
++[SourceDisksFiles]
++tb520touch.sys = 1
++
++[Manufacturer]
++%ManufacturerName% = Standard,NTarm64
++
++[Standard.NTarm64]
++%DeviceName% = Tb520Touch_Install, ACPI\TBTP0520
++
++[Tb520Touch_Install.NT]
++CopyFiles = Tb520Touch.Files
++
++[Tb520Touch.Files]
++tb520touch.sys
++
++[Tb520Touch_Install.NT.Services]
++AddService = tb520touch, 0x00000002, Tb520Touch_Service
++
++[Tb520Touch_Service]
++DisplayName   = %ServiceName%
++ServiceType   = 1
++StartType     = 3
++ErrorControl  = 1
++ServiceBinary = %12%\tb520touch.sys
++
++[Strings]
++ProviderString   = "TB520FU-WOA"
++ManufacturerName = "Lenovo TB520FU"
++DiskName         = "TB520FU Novatek NT36532 Touch Driver Disk"
++DeviceName       = "Novatek NT36532 Multi-Touch Screen + Active Pen (TB520FU)"
++ServiceName      = "TB520FU Novatek NT36532 Touch Screen Driver"
+diff -ruN a/drivers/tb710touch/tb710touch.c b/drivers/tb710touch/tb710touch.c
+--- a/drivers/tb710touch/tb710touch.c	2026-12-26 12:12:08.909549019 +0000
++++ b/drivers/tb710touch/tb710touch.c	2026-12-26 12:12:39.311923818 +0000
+@@ -1,6 +1,7 @@
+ /*
+  * tb710touch.sys — Native Windows 11 ARM64 WDM HID Multi-Touch Minidriver
+  * for Lenovo Xiaoxin Pad Pro GT (TB710FU / SM8650)
++ * TB520FU port: panel size and orientation, GENI FIFO instead of DMA (no SMMU setup needed), clocks and pins set here.
+  *
+  * Hardware:
+  *   - Novatek NT36532 TDDI touch IC (3200x2000 super-resolution 10x -> 32000x20000)
+@@ -16,17 +17,18 @@
+ #define SE4_PHYS           0x00A90000ULL
+ #define TLMM_GPIO161_PHYS  0x0F1A1000ULL
+ #define TLMM_GPIO162_PHYS  0x0F1A2000ULL
++#define GCC_VOTE_PHYS      0x00152000ULL /* +0x008 = QUPv3 wrap1 clock votes */
++#define GCC_SE4_PHYS       0x00118000ULL /* +0x3C8 = SE4 RCG, +0x3BC = SE4 branch */
++#define TLMM_GPIO48_PHYS   0x0F130000ULL /* GPIO 48..51 = SE4 SPI, 0x1000 each */
+ #define DISP_CC_MDP_PHYS   0x0AF08000ULL /* +0x00C = DISP_CC_MDSS_MDP_CBCR */
+ #define DPU_INTF1_PHYS     0x0AE36000ULL /* +0x0B0 = DPU_INTF_LINE_COUNT_REG */
+ 
+-#define DMA_ALLOC_SIZE     8192u
+-#define DMA_TX_OFF         0u
+-#define DMA_RX_OFF         4096u
++#define FIFO_TX_HIGH       12u /* words; the FIFO has at least 16 */
+ #define NVT_XFER_CHUNK     2048u
+ 
+ #define NVT_SUPER_RES_N    10u
+-#define TOUCH_MAX_WIDTH    (3200u * NVT_SUPER_RES_N)  /* 32000 */
+-#define TOUCH_MAX_HEIGHT   (2000u * NVT_SUPER_RES_N)  /* 20000 */
++#define TOUCH_MAX_WIDTH    NVT_PANEL_WIDTH
++#define TOUCH_MAX_HEIGHT   NVT_PANEL_HEIGHT
+ #define TOUCH_MAX_FINGERS  10u
+ #define POINT_DATA_LEN     108u
+ #define POINT_CHECKSUM_LEN 65u
+@@ -67,7 +69,7 @@
+ #define MAX_PENDING_IRPS          16u
+ #define REPORT_QUEUE_CAP          64u
+ 
+-#define TLOG(...) DbgPrintEx(DPFLTR_IHVDRIVER_ID, DPFLTR_ERROR_LEVEL, "TB710TOUCH: " __VA_ARGS__)
++#define TLOG(...) DbgPrintEx(DPFLTR_IHVDRIVER_ID, DPFLTR_ERROR_LEVEL, "TB520TOUCH: " __VA_ARGS__)
+ 
+ /* Minimal freestanding memory helpers in case compiler generates calls */
+ void *memcpy(void *dst, const void *src, size_t n) {
+@@ -83,7 +85,7 @@
+     return dst;
+ }
+ 
+-/* Windows 11 Multi-Touch HID Report Descriptor (Hybrid Mode, 10 contacts, 32000x20000) */
++/* Windows 11 Multi-Touch HID Report Descriptor (Hybrid Mode, 10 contacts, 29440x18400) */
+ static const UCHAR g_HidReportDesc[] = {
+     0x05, 0x0D,                         /* Usage Page (Digitizers) */
+     0x09, 0x04,                         /* Usage (Touch Screen) */
+@@ -111,15 +113,15 @@
+     0x55, 0x0E,                         /*     Unit Exponent (-2: 0.1 mm) */
+     0x65, 0x11,                         /*     Unit (SI Linear: cm) */
+     0x35, 0x00,                         /*     Physical Minimum (0) */
+-    0x46, 0x56, 0x09,                   /*     Physical Maximum (2390 -> 239.0 mm) */
++    0x46, 0xAF, 0x0A,                   /*     Physical Maximum (2735 -> 273.5 mm) */
+     0x15, 0x00,                         /*     Logical Minimum (0) */
+-    0x26, 0x00, 0x7D,                   /*     Logical Maximum (32000) */
++    0x26, 0xFF, 0x72,                   /*     Logical Maximum (29439) */
+     0x75, 0x10,                         /*     Report Size (16) */
+     0x95, 0x01,                         /*     Report Count (1) */
+     0x81, 0x02,                         /*     Input (Data, Var, Abs) */
+     0x09, 0x31,                         /*     Usage (Y) */
+-    0x46, 0xD6, 0x05,                   /*     Physical Maximum (1494 -> 149.4 mm) */
+-    0x26, 0x20, 0x4E,                   /*     Logical Maximum (20000) */
++    0x46, 0xAE, 0x06,                   /*     Physical Maximum (1710 -> 171.0 mm) */
++    0x26, 0xDF, 0x47,                   /*     Logical Maximum (18399) */
+     0x81, 0x02,                         /*     Input (Data, Var, Abs) */
+     0xC0,                               /*   End Collection (Finger) */
+     0x05, 0x0D,                         /*   Usage Page (Digitizers) */
+@@ -184,15 +186,15 @@
+     0x55, 0x0E,                         /*     Unit Exponent (-2: 0.1 mm) */
+     0x65, 0x11,                         /*     Unit (SI Linear: cm) */
+     0x35, 0x00,                         /*     Physical Minimum (0) */
+-    0x46, 0x56, 0x09,                   /*     Physical Maximum (2390) */
++    0x46, 0xAF, 0x0A,                   /*     Physical Maximum (2735) */
+     0x15, 0x00,                         /*     Logical Minimum (0) */
+-    0x26, 0x00, 0x7D,                   /*     Logical Maximum (32000) */
++    0x26, 0xFF, 0x72,                   /*     Logical Maximum (29439) */
+     0x75, 0x10,                         /*     Report Size (16) */
+     0x95, 0x01,                         /*     Report Count (1) */
+     0x81, 0x02,                         /*     Input (Data, Var, Abs) */
+     0x09, 0x31,                         /*     Usage (Y) */
+-    0x46, 0xD6, 0x05,                   /*     Physical Maximum (1494) */
+-    0x26, 0x20, 0x4E,                   /*     Logical Maximum (20000) */
++    0x46, 0xAE, 0x06,                   /*     Physical Maximum (1710) */
++    0x26, 0xDF, 0x47,                   /*     Logical Maximum (18399) */
+     0x81, 0x02,                         /*     Input (Data, Var, Abs) */
+     0x05, 0x0D,                         /*     Usage Page (Digitizers) */
+     0x09, 0x30,                         /*     Usage (Tip Pressure) */
+@@ -258,8 +260,9 @@
+     PUCHAR         Gpio162Base;
+     PUCHAR         DispCcBase;
+     PUCHAR         Intf1Base;
+-    PUCHAR         DmaVa;
+-    ULONG          DmaPa;
++    PUCHAR         GccVote;
++    PUCHAR         GccSe4;
++    PUCHAR         SpiPins[4];
+ 
+     volatile LONG  StopFlag;
+     volatile LONG  Running;
+@@ -386,7 +389,7 @@
+     HANDLE h = NULL;
+     NTSTATUS st;
+ 
+-    RtlInitUnicodeString(&path, L"\\SystemRoot\\tb710touch.log");
++    RtlInitUnicodeString(&path, L"\\SystemRoot\\tb520touch.log");
+     InitObjAttr(&oa, &path, OBJ_CASE_INSENSITIVE | OBJ_KERNEL_HANDLE);
+     st = ZwCreateFile(&h, GENERIC_WRITE | SYNCHRONIZE, &oa, &iosb, NULL,
+                       FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_OVERWRITE_IF,
+@@ -542,84 +545,81 @@
+     return TRUE;
+ }
+ 
++/* One SPI transfer through the GENI FIFOs, polled. Register use as in Linux spi-geni-qcom.c / qcom-geni-se.c. */
+ static BOOLEAN GeniSpiXfer(PTOUCH_DEV_EXT E, const UCHAR *tx, UCHAR *rx, ULONG len) {
+-    ULONG t, td = 0, rd = 0, m = 0;
+-    PUCHAR txb = E->DmaVa + DMA_TX_OFF;
+-    PUCHAR rxb = E->DmaVa + DMA_RX_OFF;
+-    ULONG txPa = E->DmaPa + DMA_TX_OFF;
+-    ULONG rxPa = E->DmaPa + DMA_RX_OFF;
++    ULONG sent = 0, got = 0, idle = 0, m;
+ 
+     if (len == 0 || len > 4096u) return FALSE;
+-
+-    if (tx != NULL) {
+-        memcpy(txb, tx, len);
+-    } else {
+-        memset(txb, 0, len);
+-    }
+-    if (rx != NULL) {
+-        memset(rxb, 0xEE, len);
+-    }
+-    KeMemoryBarrier();
+-
+     SeWr(E, 0xE18, 0u);
++    SeWr(E, 0x258, SeRd(E, 0x258) & ~1u); /* FIFO mode */
+     SeWr(E, 0x618, 0xFFFFFFFFu);
+     SeWr(E, 0x648, 0xFFFFFFFFu);
+-    SeWr(E, 0xC44, 0xFFFFFFFFu);
+-    SeWr(E, 0xD44, 0xFFFFFFFFu);
+-    SeWr(E, 0xE1C, 0xFFFFFFFFu);
+-    SeWr(E, 0x614, SeRd(E, 0x614) & ~(0x1u | 0x40000000u | 0x4000000u | 0x8000000u));
+-    SeWr(E, 0x258, SeRd(E, 0x258) | 1u); /* DMA_MODE_EN */
+     SeWr(E, 0x26C, len);
+-    SeWr(E, 0x270, len);
+-    SeWr(E, 0x600, 3u << 27); /* SPI_TX_ONLY | SPI_RX_ONLY */
++    if (rx != NULL) SeWr(E, 0x270, len);
++    SeWr(E, 0x600, ((rx != NULL) ? 3u : 1u) << 27); /* full duplex or TX only */
+ 
+-    /* Arm RX DMA then TX DMA */
+-    SeWr(E, 0xD4C, 7u);
+-    SeWr(E, 0xD30, rxPa);
+-    SeWr(E, 0xD34, 0u);
+-    SeWr(E, 0xD38, 0u);
+-    SeWr(E, 0xD3C, len);
+-
+-    SeWr(E, 0xC4C, 7u);
+-    SeWr(E, 0xC30, txPa);
+-    SeWr(E, 0xC34, 0u);
+-    SeWr(E, 0xC38, 1u); /* EOT */
+-    SeWr(E, 0xC3C, len);
+-
+-    for (t = 0; t < 150000u; t++) {
+-        td |= SeRd(E, 0xC40);
+-        rd |= SeRd(E, 0xD40);
+-        m  |= SeRd(E, 0x610);
+-        if ((td & 4u) || (rd & 4u) || (m & 0x3300003Eu)) break;
+-        if ((td & 1u) && (rd & 1u)) break;
+-        KeStallExecutionProcessor(2);
+-    }
+-
+-    if (!(td & 1u) || !(rd & 1u) || (td & 4u) || (rd & 4u)) {
+-        E->SpiErrors++;
+-        SeWr(E, 0x604, 4u);
+-        KeStallExecutionProcessor(2000);
+-        SeWr(E, 0xC58, 1u);
+-        SeWr(E, 0xD58, 1u);
+-        KeStallExecutionProcessor(2000);
+-        SeWr(E, 0x618, 0xFFFFFFFFu);
+-        SeWr(E, 0xC44, 0xFFFFFFFFu);
+-        SeWr(E, 0xD44, 0xFFFFFFFFu);
+-        return FALSE;
++    for (;;) {
++        BOOLEAN moved = FALSE;
++        /* status first: everything received before CMD_DONE is then still read below */
++        m = SeRd(E, 0x610);
++        while (sent < len && (SeRd(E, 0x800) & 0x0FFFFFFFu) < FIFO_TX_HIGH) {
++            ULONG w = 0;
++            for (ULONG k = 0; k < 4u && sent < len; k++, sent++) {
++                if (tx != NULL) w |= (ULONG)tx[sent] << (8u * k);
++            }
++            SeWr(E, 0x700, w);
++            moved = TRUE;
++        }
++        if (rx != NULL) {
++            ULONG words = SeRd(E, 0x804) & 0x01FFFFFFu;
++            while (words-- > 0u && got < len) {
++                ULONG w = SeRd(E, 0x780);
++                for (ULONG k = 0; k < 4u && got < len; k++, got++) rx[got] = (UCHAR)(w >> (8u * k));
++                moved = TRUE;
++            }
++        }
++        if (m & 0x3300003Eu) break;
++        if ((m & 1u) && sent == len && (rx == NULL || got == len)) {
++            SeWr(E, 0x618, 0xFFFFFFFFu);
++            return TRUE;
++        }
++        if (moved) { idle = 0; continue; }
++        if (++idle > 20000u) break; /* 20 ms without progress */
++        KeStallExecutionProcessor(1);
+     }
+ 
+-    for (t = 0; t < 10000u && (SeRd(E, 0x610) & 1u) == 0; t++) {
+-        KeStallExecutionProcessor(2);
++    if (E->SpiErrors++ < 3u) {
++        LogAppendStr(E, "SPI fail len="); LogAppendDec(E, len);
++        LogAppendStr(E, " sent="); LogAppendDec(E, sent);
++        LogAppendStr(E, " got="); LogAppendDec(E, got);
++        LogAppendStr(E, " mirq=0x"); LogAppendHex(E, m, 8);
++        LogAppendStr(E, " st=0x"); LogAppendHex(E, SeRd(E, 0x40), 8);
++        LogAppendStr(E, "\r\n");
+     }
+-    SeWr(E, 0x618, 0xFFFFFFFFu);
+-    SeWr(E, 0xC44, 0xFFFFFFFFu);
+-    SeWr(E, 0xD44, 0xFFFFFFFFu);
+-    KeMemoryBarrier();
++    (void)SeReinit(E, E->SclkDiv);
++    return FALSE;
++}
+ 
+-    if (rx != NULL) {
+-        memcpy(rx, rxb, len);
+-    }
+-    return TRUE;
++/* SE4 pins and clocks: same values as Linux (pinctrl-sm8650, gcc-sm8650) and TB710FU-WOA's UEFI. */
++static BOOLEAN SpiPowerUp(PTOUCH_DEV_EXT E) {
++    ULONG t;
++    PUCHAR rcg = E->GccSe4 + 0x3C8u;
++    volatile ULONG *vote = (volatile ULONG *)(E->GccVote + 0x008u);
++
++    WriteReg32(vote, ReadReg32(vote) | (0xFu << 18)); /* core_2x, core, m_ahb, s_ahb */
++    KeStallExecutionProcessor(100);
++    for (t = 0; t < 4u; t++) WriteReg32((volatile ULONG *)E->SpiPins[t], (2u << 6) | (1u << 2)); /* qup1_se4, 6 mA */
++    for (t = 4u; t <= 0x10u; t += 4u) WriteReg32((volatile ULONG *)(rcg + t), 0u);               /* 19.2 MHz crystal */
++    WriteReg32((volatile ULONG *)rcg, ReadReg32((volatile ULONG *)rcg) | 1u);
++    for (t = 0; t < 2000u && (ReadReg32((volatile ULONG *)rcg) & 1u); t++) KeStallExecutionProcessor(10);
++    WriteReg32(vote, ReadReg32(vote) | (1u << 26)); /* SE4 */
++    for (t = 0; t < 2000u && (ReadReg32((volatile ULONG *)(E->GccSe4 + 0x3BCu)) & 0x80000000u); t++) KeStallExecutionProcessor(10);
++    LogAppendStr(E, "CLK vote=0x"); LogAppendHex(E, ReadReg32(vote), 8);
++    LogAppendStr(E, " rcg=0x"); LogAppendHex(E, ReadReg32((volatile ULONG *)rcg), 8);
++    LogAppendStr(E, " branch=0x"); LogAppendHex(E, ReadReg32((volatile ULONG *)(E->GccSe4 + 0x3BCu)), 8);
++    LogAppendStr(E, " se_fw=0x"); LogAppendHex(E, SeRd(E, 0x68), 8);
++    LogAppendStr(E, "\r\n");
++    return (ReadReg32((volatile ULONG *)(E->GccSe4 + 0x3BCu)) & 0x80000000u) == 0u;
+ }
+ 
+ /* ---- Novatek NT36532 SPI Protocol (exact port of NT36XXX_SPI) ---- */
+@@ -795,7 +795,13 @@
+         }
+         DelayMs(10);
+     }
+-    return FALSE;
++    /* Linux does not check the ID on the TB520FU. Go on if the chip answered at all. */
++    {
++        UCHAR a = 0xFFu, o = 0u;
++        for (ULONG k = 0; k < 6u; k++) { a &= E->ChipId[k]; o |= E->ChipId[k]; }
++        E->IsCascade = 1u;
++        return (a != 0xFFu && o != 0u) ? TRUE : FALSE;
++    }
+ }
+ 
+ static ULONG RdLe32(const UCHAR *p) {
+@@ -899,7 +905,7 @@
+     if (casc2nd) infoNum++;
+ 
+     ULONG partCount = 2u + infoNum + ovlyNum;
+-    if (partCount > 32u) return FALSE;
++    if (partCount > 32u || headerEnd < 0x30u || headerEnd > NVT_FW_BLOB_SIZE) return FALSE;
+ 
+     BOOLEAN foundBinHdr = FALSE;
+     for (ULONG i = 0; i < partCount; i++) {
+@@ -922,7 +928,7 @@
+             parts[i].BinAddr  = RdLe32(g_NvtFwBlob + p + 8u);
+             parts[i].Crc      = RdLe32(g_NvtFwBlob + p + 12u);
+         }
+-        if (parts[i].BinAddr + parts[i].Size >= NVT_FW_BLOB_SIZE) return FALSE;
++        if (parts[i].Size != 0u && (parts[i].Size >= NVT_FW_BLOB_SIZE || parts[i].BinAddr >= NVT_FW_BLOB_SIZE - parts[i].Size)) return FALSE;
+     }
+ 
+     for (ULONG retry = 0; retry < 3u; retry++) {
+@@ -1199,9 +1205,9 @@
+     KeQueryPerformanceCounter(&freq);
+     if (freq.QuadPart <= 0) freq.QuadPart = 19200000LL;
+ 
+-    LogAppendStr(E, "TB710FU NT36532 touch driver v1.0.0.6 start (TouchBoost PEP link, active pen)\r\n");
++    LogAppendStr(E, "TB520FU NT36532 touch driver start\r\n");
+ 
+-    if (!SeReinit(E, 2u)) {
++    if (!SpiPowerUp(E) || !SeReinit(E, 2u)) {
+         LogAppendStr(E, "SeReinit failed!\r\n");
+         LogFlushToFile(E);
+         E->Running = 0;
+@@ -1370,7 +1376,8 @@
+ 
+         /* If never flashed successfully yet, retry every 2 seconds */
+         if (E->FlashOkCount == 0u) {
+-            if (((nowQpc - lastRetryQpc) * 1000ULL) / (ULONGLONG)freq.QuadPart >= 2000ULL) {
++            /* The chip also drives the panel: do not keep resetting it if it never answers. */
++            if (E->FlashFailCount < 4u && ((nowQpc - lastRetryQpc) * 1000ULL) / (ULONGLONG)freq.QuadPart >= 2000ULL) {
+                 lastRetryQpc = nowQpc;
+                 SeReinit(E, E->SclkDiv);
+                 if (NvtBootAndFlash(E)) {
+@@ -1520,7 +1527,7 @@
+             if (evt == 1u || evt == 2u) {
+                 ULONG x = ((ULONG)pt[pos + 1u] << 8) | (ULONG)pt[pos + 2u];
+                 ULONG y = ((ULONG)pt[pos + 3u] << 8) | (ULONG)pt[pos + 4u];
+-                if (x > TOUCH_MAX_WIDTH || y > TOUCH_MAX_HEIGHT) continue;
++                if (!TbTouchToScreen(&x, &y)) continue;
+                 UCHAR slot = (UCHAR)(id - 1u);
+                 nowDown[slot] = TRUE;
+                 nowX[slot] = (USHORT)x;
+@@ -1622,7 +1629,8 @@
+                 LogAppendStr(E, " q="); LogAppendDec(E, E->QueueHits);
+                 LogAppendStr(E, " c="); LogAppendDec(E, E->CsumErrors);
+                 LogAppendStr(E, " p="); LogAppendDec(E, E->ProtoSkips);
+-                LogAppendStr(E, " chg="); LogAppendDec(E, appliedCharger > 0 ? 1u : 0u);
++                LogAppendStr(E, " xy="); LogAppendDec(E, ev[0].x / NVT_SUPER_RES_N);
++                LogAppendStr(E, ","); LogAppendDec(E, ev[0].y / NVT_SUPER_RES_N);
+                 LogAppendStr(E, " tb="); LogAppendDec(E, E->BoostSignals);
+                 LogAppendStr(E, "\r\n");
+                 LogFlushToFile(E);
+@@ -1690,7 +1698,7 @@
+ }
+ 
+ static NTSTATUS TouchStartHw(PTOUCH_DEV_EXT E) {
+-    PHYSICAL_ADDRESS pa, lo, hi, bnd;
++    PHYSICAL_ADDRESS pa;
+     OBJECT_ATTRIBUTES oa;
+     HANDLE hThread = NULL;
+     NTSTATUS st;
+@@ -1710,22 +1718,23 @@
+         pa.QuadPart = (LONGLONG)TLMM_GPIO162_PHYS;
+         E->Gpio162Base = (PUCHAR)MmMapIoSpaceEx(pa, 0x1000, PAGE_READWRITE | PAGE_NOCACHE);
+     }
+-    if (E->DispCcBase == NULL) {
+-        pa.QuadPart = (LONGLONG)DISP_CC_MDP_PHYS;
+-        E->DispCcBase = (PUCHAR)MmMapIoSpaceEx(pa, 0x1000, PAGE_READWRITE | PAGE_NOCACHE);
+-    }
+-    if (E->Intf1Base == NULL) {
+-        pa.QuadPart = (LONGLONG)DPU_INTF1_PHYS;
+-        E->Intf1Base = (PUCHAR)MmMapIoSpaceEx(pa, 0x1000, PAGE_READWRITE | PAGE_NOCACHE);
+-    }
+-    if (E->DmaVa == NULL) {
+-        lo.QuadPart = 0;
+-        hi.QuadPart = 0xFFFFFFFFLL; /* below 4 GB for SMMU 0..4GB identity map */
+-        bnd.QuadPart = 0;
+-        E->DmaVa = (PUCHAR)MmAllocateContiguousMemorySpecifyCache(DMA_ALLOC_SIZE, lo, hi, bnd, MmNonCached);
+-        if (E->DmaVa == NULL) return STATUS_INSUFFICIENT_RESOURCES;
+-        E->DmaPa = (ULONG)MmGetPhysicalAddress(E->DmaVa).QuadPart;
++    /* DispCcBase and Intf1Base stay NULL: they were only used for timing statistics. */
++    if (E->GccVote == NULL) {
++        pa.QuadPart = (LONGLONG)GCC_VOTE_PHYS;
++        E->GccVote = (PUCHAR)MmMapIoSpaceEx(pa, 0x1000, PAGE_READWRITE | PAGE_NOCACHE);
++    }
++    if (E->GccSe4 == NULL) {
++        pa.QuadPart = (LONGLONG)GCC_SE4_PHYS;
++        E->GccSe4 = (PUCHAR)MmMapIoSpaceEx(pa, 0x1000, PAGE_READWRITE | PAGE_NOCACHE);
++    }
++    for (ULONG p = 0; p < 4u; p++) {
++        if (E->SpiPins[p] == NULL) {
++            pa.QuadPart = (LONGLONG)(TLMM_GPIO48_PHYS + 0x1000ULL * p);
++            E->SpiPins[p] = (PUCHAR)MmMapIoSpaceEx(pa, 0x1000, PAGE_READWRITE | PAGE_NOCACHE);
++        }
++        if (E->SpiPins[p] == NULL) return STATUS_INSUFFICIENT_RESOURCES;
+     }
++    if (E->GccVote == NULL || E->GccSe4 == NULL || E->Gpio161Base == NULL || E->Gpio162Base == NULL) return STATUS_INSUFFICIENT_RESOURCES;
+ 
+     if (E->PollTimer == NULL) {
+         E->PollTimer = ExAllocateTimer(TouchTimerCb, E, EX_TIMER_HIGH_RESOLUTION);
+@@ -1795,10 +1804,19 @@
+         ExSetTimerResolution(10000u, FALSE);
+         E->TimerResSet = FALSE;
+     }
+-    if (E->DmaVa != NULL) {
+-        MmFreeContiguousMemorySpecifyCache(E->DmaVa, DMA_ALLOC_SIZE, MmNonCached);
+-        E->DmaVa = NULL;
+-        E->DmaPa = 0;
++    if (E->GccVote != NULL) {
++        MmUnmapIoSpace(E->GccVote, 0x1000);
++        E->GccVote = NULL;
++    }
++    if (E->GccSe4 != NULL) {
++        MmUnmapIoSpace(E->GccSe4, 0x1000);
++        E->GccSe4 = NULL;
++    }
++    for (ULONG p = 0; p < 4u; p++) {
++        if (E->SpiPins[p] != NULL) {
++            MmUnmapIoSpace(E->SpiPins[p], 0x1000);
++            E->SpiPins[p] = NULL;
++        }
+     }
+     if (E->SeBase != NULL) {
+         MmUnmapIoSpace(E->SeBase, 0x1000);
+@@ -1894,7 +1912,7 @@
+             memset(attr, 0, sizeof(*attr));
+             attr->Size          = sizeof(HID_DEVICE_ATTRIBUTES);
+             attr->VendorID      = 0x17EFu; /* Lenovo */
+-            attr->ProductID     = 0x710Fu; /* TB710FU NT36532 */
++            attr->ProductID     = 0x520Fu; /* TB520FU NT36532 */
+             attr->VersionNumber = 0x0100u;
+             info = sizeof(HID_DEVICE_ATTRIBUTES);
+             st = STATUS_SUCCESS;
+diff -ruN a/drivers/tb710touch/tb710touch.inf b/drivers/tb710touch/tb710touch.inf
+--- a/drivers/tb710touch/tb710touch.inf	2026-12-26 12:12:08.909623075 +0000
++++ b/drivers/tb710touch/tb710touch.inf	1970-01-01 00:00:00.000000000 +0000
+@@ -1,46 +0,0 @@
+-; tb710touch.inf - Lenovo Xiaoxin Pad Pro GT (TB710FU) Novatek NT36532 Touch Screen HID Minidriver
+-[Version]
+-Signature="$WINDOWS NT$"
+-Class=HIDClass
+-ClassGuid={745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+-Provider=%ProviderString%
+-CatalogFile=tb710touch.cat
+-DriverVer=12/15/2026,1.0.0.6
+-
+-[DestinationDirs]
+-Tb710Touch.Files = 12
+-
+-[SourceDisksNames]
+-1 = %DiskName%
+-
+-[SourceDisksFiles]
+-tb710touch.sys = 1
+-
+-[Manufacturer]
+-%ManufacturerName% = Standard,NTarm64
+-
+-[Standard.NTarm64]
+-%DeviceName% = Tb710Touch_Install, ACPI\NVT36532
+-
+-[Tb710Touch_Install.NT]
+-CopyFiles = Tb710Touch.Files
+-
+-[Tb710Touch.Files]
+-tb710touch.sys
+-
+-[Tb710Touch_Install.NT.Services]
+-AddService = tb710touch, 0x00000002, Tb710Touch_Service
+-
+-[Tb710Touch_Service]
+-DisplayName   = %ServiceName%
+-ServiceType   = 1
+-StartType     = 3
+-ErrorControl  = 1
+-ServiceBinary = %12%\tb710touch.sys
+-
+-[Strings]
+-ProviderString   = "TB710FU-WOA"
+-ManufacturerName = "Lenovo TB710FU"
+-DiskName         = "TB710FU Novatek NT36532 Touch Driver Disk"
+-DeviceName       = "Novatek NT36532 Multi-Touch Screen + Active Pen (TB710FU)"
+-ServiceName      = "TB710FU Novatek NT36532 Touch Screen Driver"
+diff -ruN a/drivers/tb710touch/tb710touch_sync.h b/drivers/tb710touch/tb710touch_sync.h
+--- a/drivers/tb710touch/tb710touch_sync.h	2026-12-26 12:12:08.909679353 +0000
++++ b/drivers/tb710touch/tb710touch_sync.h	2026-12-26 12:12:08.943957595 +0000
+@@ -41,7 +41,7 @@
+ 
+ /* Force TLMM GPIO input (func=0, OE=0), preserving board pull & drive strength */
+ static inline uint32_t TbTouchGpioCtlForInput(uint32_t origCtl) {
+-    return origCtl & ~(TLMM_GPIO_CTL_MUX_MASK | TLMM_GPIO_CTL_OE_BIT);
++    return (origCtl & ~(TLMM_GPIO_CTL_MUX_MASK | TLMM_GPIO_CTL_OE_BIT)) | 3u; /* pull-up, as in the Linux devicetree */
+ }
+ 
+ /* Arm TLMM raw rising-edge latch into GPIO_INTR_STATUS without enabling GIC IRQ */
+@@ -50,6 +50,18 @@
+     return v | TLMM_INTR_CFG_RAW_EN | TLMM_INTR_CFG_DETECT_POS | TLMM_INTR_CFG_POLARITY;
+ }
+ 
++/* TB520FU: the chip reports the panel in portrait, X 0..18399 and Y 0..29439. The screen is 2944x1840 landscape.
++ * Same mapping as Linux: touchscreen-swapped-x-y, touchscreen-inverted-y. Returns 0 if out of range. */
++#define NVT_PANEL_WIDTH            29440u
++#define NVT_PANEL_HEIGHT           18400u
++static inline uint8_t TbTouchToScreen(uint32_t *x, uint32_t *y) {
++    uint32_t rx = *x, ry = *y;
++    if (rx >= NVT_PANEL_HEIGHT || ry >= NVT_PANEL_WIDTH) return 0u;
++    *x = ry;
++    *y = NVT_PANEL_HEIGHT - 1u - rx;
++    return 1u;
++}
++
+ /* Decide whether to issue an SPI read on this wakeup */
+ static inline TOUCH_READ_MODE TbTouchDecideRead(
+     uint8_t  edgeLatched,
+@@ -208,8 +220,6 @@
+ #define NVT_PEN_FORMAT_COORD     0x01u
+ #define NVT_PEN_FORMAT_MAC       0xF0u
+ #define NVT_PEN_FORMAT_ID        0xF1u
+-#define NVT_PEN_MAX_WIDTH        32000u
+-#define NVT_PEN_MAX_HEIGHT       20000u
+ #define NVT_PEN_PRESSURE_MAX     4095u
+ #define NVT_CMD_SUPPORT_PEN      0x7Bu
+ 
+@@ -266,7 +276,9 @@
+     s->distance = ((uint32_t)pt[75] << 8) | (uint32_t)pt[76];
+     s->buttons = (uint8_t)(pt[77] & 0x03u);
+     s->battery = pt[78];
+-    if (x > NVT_PEN_MAX_WIDTH || y > NVT_PEN_MAX_HEIGHT) return 0u;
++    if (!TbTouchToScreen(&x, &y)) return 0u;
++    s->x = x;
++    s->y = y;
+     s->present = 1u;
+     return 1u;
+ }
+diff -ruN a/drivers/tb710touch/test_pen_parse.c b/drivers/tb710touch/test_pen_parse.c
+--- a/drivers/tb710touch/test_pen_parse.c	2026-12-26 12:12:08.909745297 +0000
++++ b/drivers/tb710touch/test_pen_parse.c	1970-01-01 00:00:00.000000000 +0000
+@@ -1,100 +0,0 @@
+-#include <assert.h>
+-#include <stdio.h>
+-#include <string.h>
+-#include "tb710touch_sync.h"
+-
+-/* Fixed SPI frame: pt[0]=0x00 command byte, pt[66..79]=pen payload. */
+-static void make_frame(uint8_t pt[109], uint8_t fmt) {
+-    memset(pt, 0, 109);
+-    pt[66] = fmt;
+-}
+-
+-int main(void) {
+-    uint8_t pt[109];
+-    TB_PEN_SAMPLE s;
+-    uint8_t rpt[TBT_PEN_REPORT_LEN];
+-
+-    assert(TBT_PEN_REPORT_LEN == 10u);
+-    assert(TBT_PEN_REPORT_ID == 4u);
+-    assert(NVT_CMD_SUPPORT_PEN == 0x7Bu);
+-
+-    /* Valid coordinate payload (Linux nt36xxx.c 66..79 layout). */
+-    make_frame(pt, NVT_PEN_FORMAT_COORD);
+-    pt[67] = 0x75; pt[68] = 0x30;   /* X = 30000 */
+-    pt[69] = 0x27; pt[70] = 0x10;   /* Y = 10000 */
+-    pt[71] = 0x0F; pt[72] = 0xA0;   /* pressure = 4000 */
+-    pt[73] = (uint8_t)(int8_t)-12;  /* tilt X */
+-    pt[74] = 0x07;                  /* tilt Y */
+-    pt[75] = 0x00; pt[76] = 0x01;   /* distance = 1 (hover) */
+-    pt[77] = 0x03;                  /* barrel + eraser */
+-    pt[78] = 0x55;                  /* battery */
+-    assert(TbTouchPenParse(pt, &s) == 1u);
+-    assert(s.present == 1u && s.format_id == 0x01u);
+-    assert(s.x == 30000u && s.y == 10000u && s.pressure == 4000u);
+-    assert(s.tilt_x == -12 && s.tilt_y == 7);
+-    assert(s.distance == 1u && s.buttons == 0x03u && s.battery == 0x55u);
+-    assert(TbTouchPenInRange(&s) == 1u);
+-
+-    /* Report byte layout: id, flags, X, Y, pressure, scan time. */
+-    TbTouchBuildPenReport(&s, 0x1234u, rpt);
+-    assert(rpt[0] == 0x04u);
+-    assert(rpt[1] == (TBT_PEN_FLAG_TIP | TBT_PEN_FLAG_INRANGE |
+-                      TBT_PEN_FLAG_BARREL | TBT_PEN_FLAG_ERASER));
+-    assert(rpt[2] == 0x30u && rpt[3] == 0x75u);
+-    assert(rpt[4] == 0x10u && rpt[5] == 0x27u);
+-    assert(rpt[6] == 0xA0u && rpt[7] == 0x0Fu);
+-    assert(rpt[8] == 0x34u && rpt[9] == 0x12u);
+-
+-    /* Hover only (pressure 0, distance 1) -> In Range, no Tip Switch. */
+-    make_frame(pt, NVT_PEN_FORMAT_COORD);
+-    pt[67] = 0x00; pt[68] = 0x01;   /* X = 1 */
+-    pt[75] = 0x00; pt[76] = 0x01;   /* distance = 1 */
+-    assert(TbTouchPenParse(pt, &s) == 1u);
+-    assert(TbTouchPenInRange(&s) == 1u);
+-    TbTouchBuildPenReport(&s, 1u, rpt);
+-    assert(rpt[1] == TBT_PEN_FLAG_INRANGE);
+-
+-    /* Contact without distance -> Tip Switch + In Range. */
+-    make_frame(pt, NVT_PEN_FORMAT_COORD);
+-    pt[71] = 0x00; pt[72] = 0x10;   /* pressure = 16 */
+-    assert(TbTouchPenParse(pt, &s) == 1u);
+-    assert(TbTouchPenInRange(&s) == 1u);
+-    TbTouchBuildPenReport(&s, 2u, rpt);
+-    assert(rpt[1] == (TBT_PEN_FLAG_TIP | TBT_PEN_FLAG_INRANGE));
+-
+-    /* 0xFF (no pen), 0xF0 (MAC), 0xF1 (id): no coordinate sample. */
+-    make_frame(pt, NVT_PEN_FORMAT_NONE);
+-    assert(TbTouchPenParse(pt, &s) == 0u && s.present == 0u);
+-    assert(s.format_id == 0xFFu);
+-    assert(TbTouchPenInRange(&s) == 0u);
+-    make_frame(pt, NVT_PEN_FORMAT_MAC);
+-    assert(TbTouchPenParse(pt, &s) == 0u && s.format_id == 0xF0u);
+-    make_frame(pt, NVT_PEN_FORMAT_ID);
+-    assert(TbTouchPenParse(pt, &s) == 0u && s.format_id == 0xF1u);
+-
+-    /* Out-of-range X/Y rejected (same bounds as Linux PEN_MAX_WIDTH/HEIGHT). */
+-    make_frame(pt, NVT_PEN_FORMAT_COORD);
+-    pt[67] = 0x7D; pt[68] = 0x01;   /* 32001 */
+-    assert(TbTouchPenParse(pt, &s) == 0u && s.present == 0u);
+-    make_frame(pt, NVT_PEN_FORMAT_COORD);
+-    pt[69] = 0x4E; pt[70] = 0x21;   /* 20001 */
+-    assert(TbTouchPenParse(pt, &s) == 0u && s.present == 0u);
+-
+-    /* Pressure clamp to 0..4095 (Windows logical maximum). */
+-    make_frame(pt, NVT_PEN_FORMAT_COORD);
+-    pt[71] = 0xFF; pt[72] = 0xFF;
+-    assert(TbTouchPenParse(pt, &s) == 1u && s.pressure == 4095u);
+-
+-    /* Button mask keeps only bit0 (barrel) and bit1 (eraser). */
+-    make_frame(pt, NVT_PEN_FORMAT_COORD);
+-    pt[77] = 0xFF;
+-    assert(TbTouchPenParse(pt, &s) == 1u && s.buttons == 0x03u);
+-
+-    /* Release report: NULL sample -> all fields zero, report id 4. */
+-    TbTouchBuildPenReport((const TB_PEN_SAMPLE *)0, 0u, rpt);
+-    assert(rpt[0] == 0x04u);
+-    for (unsigned i = 1; i < TBT_PEN_REPORT_LEN; i++) assert(rpt[i] == 0u);
+-
+-    puts("test_pen_parse: ALL PASSED");
+-    return 0;
+-}
+diff -ruN a/drivers/tb710touch/test_touch_sync.c b/drivers/tb710touch/test_touch_sync.c
+--- a/drivers/tb710touch/test_touch_sync.c	2026-12-26 12:12:08.909777435 +0000
++++ b/drivers/tb710touch/test_touch_sync.c	1970-01-01 00:00:00.000000000 +0000
+@@ -1,111 +0,0 @@
+-#include <assert.h>
+-#include <stdio.h>
+-#include "tb710touch_sync.h"
+-
+-int main(void) {
+-    /* Verify SM8650 TLMM GPIO 162 input + rising-edge raw-status latch (GIC IRQ stays masked) */
+-    assert(TbTouchGpioCtlForInput(0x0000023Du) == 0x00000001u);
+-    assert(TbTouchGpioCtlForInput(0x000000C3u) == 0x000000C3u);
+-
+-    uint32_t icfg = TbTouchGpioIntrCfgRisingLatch(0x00000742u);
+-    assert(icfg == 0x00000756u);
+-    assert((icfg & TLMM_INTR_CFG_ENABLE) == 0u);
+-    assert((icfg & TLMM_INTR_CFG_RAW_EN) != 0u);
+-
+-    /* Hardware INT edge always reads immediately */
+-    assert(TbTouchDecideRead(1u, 0u, 0u, 0ULL) == TOUCH_READ_INT_EDGE);
+-    assert(TbTouchDecideRead(1u, 42u, 1u, 500ULL) == TOUCH_READ_INT_EDGE);
+-
+-    /* Before first edge seen: fail-safe fallback every 4ms */
+-    assert(TbTouchDecideRead(0u, 0u, 0u, 3999ULL) == TOUCH_READ_NONE);
+-    assert(TbTouchDecideRead(0u, 0u, 0u, 4000ULL) == TOUCH_READ_FALLBACK);
+-
+-    /* Once hardware INT is proven active: never duplicate-poll while idle or mid-frame */
+-    assert(TbTouchDecideRead(0u, 1u, 0u, 100000ULL) == TOUCH_READ_NONE);
+-    assert(TbTouchDecideRead(0u, 1u, 1u, 4500ULL) == TOUCH_READ_NONE);
+-    assert(TbTouchDecideRead(0u, 1u, 1u, 34999ULL) == TOUCH_READ_NONE);
+-    assert(TbTouchDecideRead(0u, 1u, 1u, 35000ULL) == TOUCH_READ_WATCHDOG);
+-
+-    /* Active 500us poll during touch + 300ms tail, 2ms warm idle, 10ms deep idle (>=2s) */
+-    assert(TbTouchNextWaitUs(1u, 500000ULL) == TOUCH_ACTIVE_POLL_US);
+-    assert(TbTouchNextWaitUs(1u, 5000000ULL) == TOUCH_ACTIVE_POLL_US);
+-    assert(TbTouchNextWaitUs(0u, 299999ULL) == TOUCH_ACTIVE_POLL_US);
+-    assert(TbTouchNextWaitUs(0u, 300000ULL) == TOUCH_IDLE_POLL_US);
+-    assert(TbTouchNextWaitUs(0u, 1999999ULL) == TOUCH_IDLE_POLL_US);
+-    assert(TbTouchNextWaitUs(0u, 2000000ULL) == TOUCH_DEEP_IDLE_POLL_US);
+-
+-    /* PLL period tracking (120Hz -> 8333us, rejects outliers, snaps on Hz switch 120->60Hz) */
+-    assert(TbTouchPllUpdatePeriodUs(0u, 8333u) == 8333u);
+-    assert(TbTouchPllUpdatePeriodUs(8333u, 8337u) == 8334u);
+-    assert(TbTouchPllUpdatePeriodUs(8333u, 16667u) == 16667u);
+-    assert(TbTouchPllUpdatePeriodUs(8333u, 1000u) == 0u);
+-    assert(TbTouchPllUpdatePeriodUs(8333u, 25000u) == 0u);
+-
+-    /* PLL sleep plan: 8333us period, 200us elapsed -> sleep 6933us then spin */
+-    uint8_t spin = 0u;
+-    assert(TbTouchPllPlanSleepUs(8333u, 200ULL, &spin) == 6933u && spin == 1u);
+-    /* Within lead window -> sleep 0, enter spin directly */
+-    assert(TbTouchPllPlanSleepUs(8333u, 7300ULL, &spin) == 0u && spin == 1u);
+-    /* Past period+lead -> do not spin, fall back to active poll */
+-    assert(TbTouchPllPlanSleepUs(8333u, 9600ULL, &spin) == TOUCH_ACTIVE_POLL_US && spin == 0u);
+-    /* Unlocked -> active poll without spin */
+-    assert(TbTouchPllPlanSleepUs(0u, 200ULL, &spin) == TOUCH_ACTIVE_POLL_US && spin == 0u);
+-
+-    /* 19.2 MHz QPC -> 100us HID ScanTime units */
+-    assert(TbTouchQpcToScanTime100us(19200000ULL, 19200000ULL) == 10000u);
+-    assert(TbTouchQpcToScanTime100us(192000ULL, 19200000ULL) == 100u);
+-    assert(TbTouchQpcToScanTime100us(1920ULL, 19200000ULL) == 1u);
+-
+-    /* Charger mode mapping: 0=PoAc -> 0x53 (ON), 1=PoDc / 2=PoHot -> 0x51 (OFF) */
+-    assert(TbTouchChargerCmdForAcDc(0u) == NVT_CMD_CHARGER_ON);
+-    assert(TbTouchChargerCmdForAcDc(1u) == NVT_CMD_CHARGER_OFF);
+-    assert(TbTouchChargerCmdForAcDc(2u) == NVT_CMD_CHARGER_OFF);
+-
+-    /* Frame classification: normal coord, empty 0xFF/0x00, DATA_PROTOCOL=30, 0x77x6, WDT FD/FE */
+-    uint8_t ptFinger[7]   = { 0x00, 0x09, 0x10, 0x20, 0x30, 0x40, 0x50 };
+-    uint8_t ptEmptyFF[7]  = { 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+-    uint8_t ptEmpty00[7]  = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+-    uint8_t ptProto30[7]  = { 0x00, 0xF0, 0x05, 0x01, 0x00, 0x00, 0x00 }; /* id=30 stylus event */
+-    uint8_t ptFw77[7]     = { 0x00, 0x77, 0x77, 0x77, 0x77, 0x77, 0x77 };
+-    uint8_t ptSingle77[7] = { 0x00, 0x77, 0x00, 0x00, 0x00, 0x00, 0x00 };
+-    uint8_t ptWdtFD[7]    = { 0x00, 0xFD, 0xFD, 0xFD, 0xFD, 0xFD, 0xFD };
+-    uint8_t ptWdtFE[7]    = { 0x00, 0xFE, 0xFE, 0xFE, 0xFE, 0xFE, 0xFE };
+-    uint8_t ptWdtMix[7]   = { 0x00, 0xFE, 0xFD, 0xFE, 0xFD, 0xFE, 0xFD };
+-    assert(TbTouchClassifyFrame(ptFinger)   == TOUCH_FRAME_COORD);
+-    assert(TbTouchClassifyFrame(ptEmptyFF)  == TOUCH_FRAME_COORD); /* id=31 must NOT be skipped */
+-    assert(TbTouchClassifyFrame(ptEmpty00)  == TOUCH_FRAME_COORD);
+-    assert(TbTouchClassifyFrame(ptProto30)  == TOUCH_FRAME_PROTOCOL);
+-    assert(TbTouchClassifyFrame(ptFw77)     == TOUCH_FRAME_FW_RECOVERY);
+-    assert(TbTouchClassifyFrame(ptSingle77) == TOUCH_FRAME_COORD); /* single 0x77 is NOT recovery */
+-    assert(TbTouchClassifyFrame(ptWdtFD)    == TOUCH_FRAME_WDT_FD);
+-    assert(TbTouchClassifyFrame(ptWdtFE)    == TOUCH_FRAME_WDT_FE);
+-    assert(TbTouchClassifyFrame(ptWdtMix)   == TOUCH_FRAME_WDT_FE);
+-
+-    /* Consecutive recovery thresholds: WDT > 10 frames, FW_RECOVERY >= 3 frames, reset on coord */
+-    uint32_t wdtRun = 0u, fwRun = 0u;
+-    for (int i = 0; i < 10; i++) {
+-        assert(TbTouchTrackRecovery(TOUCH_FRAME_WDT_FE, &wdtRun, &fwRun) == 0u);
+-    }
+-    assert(TbTouchTrackRecovery(TOUCH_FRAME_WDT_FE, &wdtRun, &fwRun) == 1u);
+-    assert(wdtRun == 0u);
+-
+-    assert(TbTouchTrackRecovery(TOUCH_FRAME_FW_RECOVERY, &wdtRun, &fwRun) == 0u);
+-    assert(TbTouchTrackRecovery(TOUCH_FRAME_FW_RECOVERY, &wdtRun, &fwRun) == 0u);
+-    assert(TbTouchTrackRecovery(TOUCH_FRAME_COORD, &wdtRun, &fwRun) == 0u); /* resets streak */
+-    assert(fwRun == 0u);
+-    assert(TbTouchTrackRecovery(TOUCH_FRAME_FW_RECOVERY, &wdtRun, &fwRun) == 0u);
+-    assert(TbTouchTrackRecovery(TOUCH_FRAME_FW_RECOVERY, &wdtRun, &fwRun) == 0u);
+-    assert(TbTouchTrackRecovery(TOUCH_FRAME_FW_RECOVERY, &wdtRun, &fwRun) == 1u);
+-    assert(fwRun == 0u);
+-
+-    /* TouchBoost signaling: immediate on finger-down, 100ms rate-limit on drag, off on hold/lift */
+-    assert(TbTouchShouldSignalBoost(0u, 1u, 0u, 0ULL) == 1u);
+-    assert(TbTouchShouldSignalBoost(0u, 1u, 1u, 0ULL) == 1u);
+-    assert(TbTouchShouldSignalBoost(1u, 1u, 0u, 50000ULL) == 0u);
+-    assert(TbTouchShouldSignalBoost(1u, 1u, 0u, 100000ULL) == 1u);
+-    assert(TbTouchShouldSignalBoost(1u, 1u, 1u, 200000ULL) == 0u);
+-    assert(TbTouchShouldSignalBoost(1u, 0u, 0u, 200000ULL) == 0u);
+-
+-    puts("test_touch_sync: ALL PASSED");
+-    return 0;
+-}

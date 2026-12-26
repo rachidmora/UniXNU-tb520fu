@@ -28,6 +28,15 @@ install -m 644 "$HERE/tb520vhfpe.inf" "$P/"
 osslsigncode sign -h sha256 -certs "$KEYDIR/cert.pem" -key "$KEYDIR/key.pem" -in "$OUT/unsigned.cat" -out "$P/tb520vhfpe.cat"
 chmod 644 "$P/tb520vhfpe.cat"; rm -f "$OUT/unsigned.cat"
 
+# Touchscreen driver, if ../tb520touch/build.sh has made it.
+if [ -f "$OUT/tb520touch.sys" ]; then
+  osslsigncode sign -h sha256 -certs "$KEYDIR/cert.pem" -key "$KEYDIR/key.pem" -in "$OUT/tb520touch.sys" -out "$P/tb520touch.sys"
+  install -m 644 "$OUT/tb520touch.inf" "$P/"; chmod 644 "$P/tb520touch.sys"
+  (cd "$P" && "$GC/gencat.sh" -T "$(date -u +%y%m%d%H%M%SZ)" -O _v100_ARM64_24H2 -A 2:10.0 -h TBTP0520 -o "$OUT/unsigned.cat" tb520touch.inf tb520touch.sys)
+  osslsigncode sign -h sha256 -certs "$KEYDIR/cert.pem" -key "$KEYDIR/key.pem" -in "$OUT/unsigned.cat" -out "$P/tb520touch.cat"
+  chmod 644 "$P/tb520touch.cat"; rm -f "$OUT/unsigned.cat"
+fi
+
 # The certificate (public part only) as a registry file, so that the Windows PE test image trusts it while it runs.
 openssl x509 -in "$KEYDIR/cert.pem" -outform DER | python3 -Ic '
 import hashlib, struct, sys
