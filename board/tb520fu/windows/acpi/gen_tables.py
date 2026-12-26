@@ -3,7 +3,7 @@
 
 Structure and field values follow deinthoedoka/TB710FU-WOA (MIT), bootloader/acpi-tools/p1_fix/gen_tables.py, which boots
 Windows on the same SoC. Difference: all 8 cores are listed (MPIDR 0x000..0x700, read from the TB520FU's own devicetree).
-The DSDT describes only the CPUs. UFS is left out on purpose: Windows PE must not be able to touch the internal storage.
+The DSDT describes only the CPUs and the keyboard cover (TBKB0520, windows/drivers/tb520pogo). UFS is left out on purpose: Windows PE must not be able to touch the internal storage.
 """
 import argparse
 import struct
@@ -73,6 +73,8 @@ def dsdt():
     for uid in range(len(MPIDRS)):
         body = b"CPU%X" % uid + b"\x08_HID\x0dACPI0007\x00" + b"\x08_UID\x0c" + struct.pack("<I", uid)
         devices += b"\x5b\x82" + package_length(len(body)) + body
+    body = b"KBD0" + b"\x08_HID\x0dTBKB0520\x00" + b"\x08_UID\x00"
+    devices += b"\x5b\x82" + package_length(len(body)) + body
     body = b"\\_SB_" + devices
     return table(b"DSDT", 2, b"\x10" + package_length(len(body)) + body)
 

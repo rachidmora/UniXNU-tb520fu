@@ -2,7 +2,10 @@
 # Run on the tablet, in Linux. Makes /winpe/winpe.img from an official Windows 11 ARM64 ISO or ESD:
 # a GPT disk image with one FAT32 partition holding the Windows boot files and boot.wim. Changes no partition.
 # usage: sudo bash make-winpe-img.sh /path/to/windows.iso-or-esd
+# DRV=/path/to/folder adds test-signed drivers (tb520pogo.inf + .sys) to this image: Windows PE then opens a command prompt
+# instead of Setup, and test signing is switched on in the image's own boot settings. No installed Windows is changed.
 set -euo pipefail
+DRV=${DRV:-}
 ISO=${1:?usage: sudo bash make-winpe-img.sh windows.iso-or-esd}
 OUT=${OUT:-/winpe/winpe.img}
 MAX=$((0x60000000))     # the UEFI's WinPE_Disk region
@@ -12,7 +15,7 @@ for t in mkfs.fat mcopy mmd sfdisk; do command -v "$t" >/dev/null || { echo "mis
 
 mkdir -p "$(dirname "$OUT")"
 M=$(mktemp -d "$(dirname "$OUT")/tmp.XXXXXX"); FAT=
-trap 'if mountpoint -q "$M"; then umount "$M"; fi; rm -rf --one-file-system "$M"; [ -z "$FAT" ] || rm -f "$FAT"' EXIT
+trap 'if mountpoint -q "$M"; then umount "$M"; fi; rm -rf --one-file-system "$M" "$M.stage"; [ -z "$FAT" ] || rm -f "$FAT"' EXIT
 if [ "$(head -c 5 "$ISO")" = MSWIM ]; then
   # Microsoft ESD: image 1 = setup media files, 2 = Windows PE, 3 = Windows Setup. boot.wim is rebuilt from 2 and 3.
   command -v wimlib-imagex >/dev/null || { echo "missing wimlib-imagex: apt install wimtools" >&2; exit 1; }
@@ -31,6 +34,36 @@ fi
 ci() { find "$M" -ipath "$M/$1" -print -quit; }
 LOADER=$(ci efi/boot/bootaa64.efi); BCD=$(ci efi/microsoft/boot/bcd); SDI=$(ci boot/boot.sdi); WIM=$(ci sources/boot.wim); FONTS=$(ci efi/microsoft/boot/fonts)
 for f in "$LOADER" "$BCD" "$SDI" "$WIM"; do [ -f "$f" ] || { echo "not Windows ARM64 setup media (missing a boot file)" >&2; exit 1; }; done
+
+if [ -n "$DRV" ]; then
+  for t in wimlib-imagex; do command -v $t >/dev/null || { echo "missing $t: apt install wimtools" >&2; exit 1; }; done
+  python3 -c 'import hivex' 2>/dev/null || { echo "missing python3-hivex: apt install python3-hivex" >&2; exit 1; }
+  for f in tb520pogo.inf tb520pogo.sys; do [ -f "$DRV/$f" ] || { echo "missing $DRV/$f" >&2; exit 1; }; done
+  S="$M.stage"; rm -rf "$S"; mkdir -p "$S/tb520"
+  cp "$WIM" "$S/boot.wim"; cp "$BCD" "$S/BCD"; chmod u+w "$S/boot.wim" "$S/BCD"
+  cp "$DRV/tb520pogo.inf" "$DRV/tb520pogo.sys" "$S/tb520/"
+  printf '[LaunchApps]\r\n%%SYSTEMROOT%%\\System32\\cmd.exe, "/k X:\\tb520\\start.cmd"\r\n' > "$S/winpeshl.ini"
+  printf '%s\r\n' '@echo off' 'wpeinit' 'echo Loading the TB520FU keyboard driver' 'drvload X:\tb520\tb520pogo.inf' \
+    'echo drvload result: %errorlevel%' 'ping -n 4 127.0.0.1 >nul' 'type C:\Windows\tb710pogo.log 2>nul' \
+    'echo Type here to test the keyboard. X:\setup.exe starts Windows Setup.' > "$S/tb520/start.cmd"
+  IDX=$(wimlib-imagex info "$S/boot.wim" | sed -n 's/^Boot Index: *//p')
+  [ "${IDX:-0}" -ge 1 ] || { echo "boot.wim has no boot image" >&2; exit 1; }
+  printf 'add "%s" /tb520\nadd "%s" /Windows/System32/winpeshl.ini\n' "$S/tb520" "$S/winpeshl.ini" | wimlib-imagex update "$S/boot.wim" "$IDX" >/dev/null
+  python3 -I - "$S/BCD" <<'PY'
+import struct, sys, hivex
+h = hivex.Hivex(sys.argv[1], write=True)
+n = 0
+for obj in h.node_children(h.node_get_child(h.root(), 'Objects')):
+    desc, el = h.node_get_child(obj, 'Description'), h.node_get_child(obj, 'Elements')
+    if desc is None or el is None: continue
+    if struct.unpack('<I', h.value_value(h.node_get_value(desc, 'Type'))[1][:4])[0] != 0x10200003: continue   # OS loader
+    e = h.node_get_child(el, '16000049') or h.node_add_child(el, '16000049')                                    # testsigning
+    h.node_set_value(e, {'key': 'Element', 't': 3, 'value': b'\x01'}); n += 1
+assert n, 'no Windows loader entry in BCD'
+h.commit(None); print('test signing on for', n, 'boot entry in the image')
+PY
+  WIM="$S/boot.wim"; BCD="$S/BCD"
+fi
 
 NEED=$(( $(stat -c %s "$WIM") + $(stat -c %s "$SDI") + 48*1024*1024 ))
 MIB=$(( NEED / 1048576 + 1 ))
