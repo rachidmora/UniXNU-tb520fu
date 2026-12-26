@@ -85,4 +85,4 @@ includes MsHidKmdf.inf, which full Windows 26100 has and its Windows PE does not
 registration without the include.
 
 2026-12-26 12:08, commit a239b87: KEYBOARD WORKS in Windows PE (typed text at the prompt). HID keyboard, touch pad, consumer
-control and input configuration devices are all "Started". Pointer movement and Caps Lock light not confirmed yet.
+control and input configuration devices are all "Started". The touchpad moves the pointer. Caps Lock light not confirmed yet.
