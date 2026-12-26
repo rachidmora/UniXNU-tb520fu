@@ -92,7 +92,8 @@ Copy-Item -Force "C:\TB520\drv\$Name.sys", "C:\TB520\drv\$Name.inf" $dir
 $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=TB520FU Local $Name" -CertStoreLocation Cert:\LocalMachine\My -NotBefore ([datetime]'2024-01-01') -NotAfter ([datetime]'2036-12-31')
 $cer = "C:\TB520\local\$Name.cer"
 Export-Certificate -Cert $cert -FilePath $cer -Force | Out-Null
-foreach ($store in 'Root', 'TrustedPublisher') { Import-Certificate -FilePath $cer -CertStoreLocation "Cert:\LocalMachine\$store" | Out-Null }
+# certutil, not Import-Certificate: TB710FU-WOA found that Import-Certificate is refused (0x80070005) while Windows Setup runs.
+foreach ($store in 'Root', 'TrustedPublisher') { certutil.exe -f -addstore $store $cer | Out-Null; if ($LASTEXITCODE) { "certutil $store failed: $LASTEXITCODE" } }
 "local sys: " + (Set-AuthenticodeSignature -FilePath "$dir\$Name.sys" -Certificate $cert -HashAlgorithm SHA256).Status
 New-FileCatalog -Path $dir -CatalogFilePath "$dir\$Name.cat" -CatalogVersion 2 | Out-Null
 $status = (Set-AuthenticodeSignature -FilePath "$dir\$Name.cat" -Certificate $cert -HashAlgorithm SHA256).Status
