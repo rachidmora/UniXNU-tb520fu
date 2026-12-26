@@ -40,6 +40,12 @@ powercfg.exe /setacvalueindex SCHEME_CURRENT SUB_BUTTONS PBUTTONACTION 3
 powercfg.exe /setdcvalueindex SCHEME_CURRENT SUB_BUTTONS PBUTTONACTION 3
 powercfg.exe /setactive SCHEME_CURRENT
 
+"=== bluetooth"
+if (Test-Path "$here\bt\install_bt.ps1") {
+    # A separate PowerShell: their script ends itself with "exit" on errors.
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$here\bt\install_bt.ps1" *>&1 | Out-String
+} else { 'not in this package' }
+
 "=== devices"
 Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match 'TBI0001|VEN_17CB|PNP0A08|TB710001|TB710KEYS' } | Format-List Status, Problem, FriendlyName, InstanceId
 "=== network"

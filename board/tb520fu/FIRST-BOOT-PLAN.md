@@ -190,3 +190,9 @@ devices to ACPI only when the chip answers. windows/drivers/wifi builds the driv
 (1.0.4478.2200, exactly the file TB710FU-WOA's patch expects); windows/add-files.py copies a folder into the installed Windows.
 Checked here: the C code compiles against stub headers, the bridge driver compiles, SSDT checksum. The real UEFI build is still to be done.
 22:45: power and volume keys added (tb710keys, same PMIC pins): PON0 in DSDT-storage, installed by the same package. NOT RUN YET.
+
+## 2026-12-26 23:00: Bluetooth and brightness added to the package (not built with the WDK, not run)
+- Bluetooth: TB710FU-WOA `tb710bt` unchanged (include path only); firmware from this tablet (`hmtbtfw20.tlv`, `hmtnv20_Lapis.bin` as `hmtnv20.bin`). Needs the Wi-Fi UEFI (WCN7850 power).
+- Brightness: `tb710bl` ported by `wifi/port_bl.py` to two KTZ8866 on GPIO56/57 and GPIO60/61. Separate installer, `INSTALL-BRIGHTNESS.cmd`. If Windows stops starting properly after it: delete `Windows/System32/drivers/tb710bl.sys` from Linux.
+- Checked: both sources compile with clang; the script patches apply to the upstream files.
+- GPU: not started. `Adreno750.sys` programs the TB710FU panel and needs source-only user-mode drivers built first.
