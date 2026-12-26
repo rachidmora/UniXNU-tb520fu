@@ -121,3 +121,7 @@ through page tables of its own (code and state in the reserved WinPE_Disk RAM ar
 2026-12-26 18:30: the tracer works on hardware. XNU passes arm_vm_init, PE_init_platform and cpu_init (50 traced calls), then
 "panic: Unexpected cluster type 0 @processor.c:1998" from processor_bootstrap. Cause: our ADT has no cluster-type on the CPU nodes, but
 this kernel is built with __ARM_AMP__ (patch 0023). Fix: tools/adt-cpu-clusters.py, cpu0-1 = E, cpu2-7 = P. Not tested yet.
+
+2026-12-26 18:35, with cluster types: 975 traced calls, processor_bootstrap passes, arm_vm_init and pmap_bootstrap finish. Then "preemption
+disable timeout exceeded: 75.980 ms >= 5.0 ms" in arm_vm_init: caused by the tracer's slow drawing, not by the port. The tracer
+now draws a fraction of that and no longer hooks arm_vm_init.

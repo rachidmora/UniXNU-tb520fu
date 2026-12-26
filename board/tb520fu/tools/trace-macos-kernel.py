@@ -33,7 +33,8 @@ IMAGE_MAX = 0x60000000
 MB2 = 0x200000
 BLOB_SIZE = 2 * MB2                    # 2 MiB read-only code and tables, 2 MiB state
 TABLE_AT, PAGES_AT = 0x100000, 0x1F0000
-FUNCTIONS = ['_arm_init', '_arm_vm_init', '_PE_init_platform', '_machine_startup', '_kernel_bootstrap', '_kernel_bootstrap_thread']
+# arm_vm_init is left out: it already works, and it makes hundreds of calls with preemption off.
+FUNCTIONS = ['_arm_init', '_PE_init_platform', '_machine_startup', '_kernel_bootstrap', '_kernel_bootstrap_thread']
 PANIC, PANIC_VA_LIST = 0xFFF0, 0xFFF1
 TCR_LOW = 0x3519                       # T0SZ 25, 4 KiB, inner shareable, write-back, walks on
 

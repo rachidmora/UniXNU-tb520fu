@@ -166,24 +166,25 @@ __attribute__ ((section (".text.first"))) u64 trace_main (u64 *f)
 #endif
   }
 
+  /* Keep this short: XNU panics if preemption stays off for more than 5 ms, and one character costs about 25 us.
+   * A call that was seen before only updates its number at the top; a new one also gets a line in the list. */
   const char *base = (const char *)t;
   s->total++;
-  u32 slot = id < sizeof (s->seen) ? id : 0;
-  if (s->seen[slot] < 2) {
-    s->seen[slot]++;
-    u32 lines = ROWS - 1 - TOP, at = s->line++ % (lines * PANES);
-    u32 col = (at / lines) * PANE_W, row = TOP + at % lines;
-    blank (col, row, PANE_W);
-    struct out o = { col, col, row, col + PANE_W - 1, 0xFFFFFFFF };
-    number (&o, id, 10, 3, ' ', 0); put (&o, ' ');
-    const char *n = base + t->e[id].name;
-    for (u32 i = 0; n[i] && i < PANE_W - 7; i++) { put (&o, n[i]); }
-  }
-  blank (0, STATUS, COLS);
   struct out o = { 0, 0, STATUS, COLS, 0xFF00FF00 };
-  text (&o, "LAST CALL "); number (&o, id, 10, 0, ' ', 0); put (&o, ' ');
-  text (&o, base + t->e[id].name); text (&o, " in "); text (&o, base + t->e[id].caller);
-  text (&o, "  total "); number (&o, s->total, 10, 0, ' ', 0);
+  if (s->total == 1) { text (&o, "LAST CALL "); }
+  o.col = 10;
+  number (&o, id, 10, 3, ' ', 0);
+  u32 slot = id < sizeof (s->seen) ? id : 0;
+  if (!s->seen[slot]) {
+    s->seen[slot] = 1;
+    u32 lines = ROWS - 1 - TOP, at = s->line++ % (lines * PANES);
+    u32 col = (at / lines) * PANE_W, row = TOP + at % lines, i = 0;
+    struct out l = { col, col, row, col + PANE_W - 1, 0xFFFFFFFF };
+    number (&l, id, 10, 3, ' ', 0); put (&l, ' ');
+    const char *n = base + t->e[id].name;
+    for (; n[i] && i < 30; i++) { put (&l, n[i]); }
+    if (s->line > lines * PANES) { for (; i < 30; i++) { put (&l, ' '); } }
+  }
 #ifndef HOST
   __asm__ volatile ("dsb sy");
 #endif
