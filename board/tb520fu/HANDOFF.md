@@ -1,12 +1,16 @@
-# Handoff: Windows drivers for the TB520FU (for a Claude Code session on the build machine)
+# Handoff: Windows drivers for the TB520FU (for a Claude Code session on the tablet or on the build machine)
 
 Read first: `FIRST-BOOT-PLAN.md` (results log), `HARDWARE-VALUES.md`, `windows/drivers/*/build.sh`, and the repository's AGENTS.md.
 
 ## Owner and way of working
 - Answer in short, simple English. One step at a time, exact commands. Say what is tested and what is not.
-- The owner runs everything on the tablet. The build machine cannot reach the tablet.
+- The build machine cannot reach the tablet. Builds that need `~/tb` (Mu tree, signing key) run on the build machine.
+- On the tablet (Debian, this repository in `~/ufork`): you can read the hardware, files and logs yourself. Do not run as root; ask the owner
+  before every `sudo` command. A wrong write to a disk can destroy Linux, Android or the boot partitions: show the command and wait for yes.
+  For builds use `ssh` to the build machine (ask the owner for the address; never write it into the repository).
 
 ## Hard rules
+- Never ask for or store passwords. The owner types them.
 - Never write or flash a partition without the owner's clear yes. Test boots with `fastboot boot` only.
 - Never flash TB710FU-WOA images (they would erase Android and replace the Linux U-Boot).
 - The repositories are public: never commit firmware, Qualcomm/Dell/Lenovo files, built drivers containing them, boot images or keys.
