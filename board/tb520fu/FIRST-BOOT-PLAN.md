@@ -76,3 +76,6 @@ keyboard sends none. Changed to the Linux order, plus TX pull-up as in the DTS. 
 2026-12-26 11:39, driver 9a9dc3f: 24 power-on commands and 3 supply cycles, 0 bytes received. RX (GPIO11) and wake (GPIO171)
 read low and the UART reports a break; in Linux both are high. Suspect: PM8550B LDO1 (1.8 V), always-on in Linux, absent from
 the U-Boot devicetree. Now switched on by the UEFI-test U-Boot, which also prints its state. Not proven yet.
+
+2026-12-26 11:45, U-Boot cc17887 with LDO1 on, same driver: the keyboard answers, 118 valid frames, correct key codes
+(l k n b v v c x z a, Caps Lock). LDO1 was the missing supply. Whether the keys reach the Windows prompt is not known yet.
