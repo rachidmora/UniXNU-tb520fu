@@ -55,3 +55,12 @@ Result, same day (uboot-uefi.img, sha256 cd6275f9cc60afd5...): confirmed on hard
 (SKhynix HNBT174EJKX075, LUN0 232.2 GiB, 4096-byte blocks). UFSDxe then no longer asserts, PartitionDxe parses GPT
 ("Protective MBR validation might be needed") and the UniXNU menu appears. Reading files from a partition is not yet shown.
 Next: ACPI tables for 8 cores, then WinPE from a RAM disk that U-Boot loads from the Linux partition (no partition changes).
+
+## 2026-12-26: Windows 11 Setup runs on the TB520FU (fastboot boot, nothing flashed)
+Images: uboot-uefi.img sha256 4d642243cf0f93c2..., UEFI eb2dfc1ddf83f357... (commit 768b58c), winpe.img 3b8134f359b8a546...
+made from Microsoft's 26100.4349 ARM64 en-us ESD (sha1 c78fd344e845d3b17cb91c40bf4a856459da1b6c).
+Observed: U-Boot reads winpe.img from btrfs, the UniXNU menu lists "EFI loader on volume 1", bootmgfw and winload run, the NT
+kernel starts, the Windows 11 Setup window draws on the UEFI framebuffer and reaches "Install driver to show hardware".
+That page is expected: the DSDT has no storage device on purpose. No input device works yet.
+Not checked: how many cores Windows started, stability beyond about 20 seconds, 8-core MADT under load.
+Next: input (USB host or NT36532 touch), then UFS in the DSDT, only after backup and a disk layout agreed with the user.
