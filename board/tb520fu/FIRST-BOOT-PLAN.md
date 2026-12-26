@@ -135,3 +135,7 @@ Storage: SourceStorage.cpp returns at once unless native-source-storage=1, which
 2026-12-26 18:47: past the CPU stage: ArmCpu + GIC work, other cores keep printing after the panic, IOKit starts Apple's kexts, TB710FU drivers
 report "disabled". Stop: machine_routines.c "Assertion failed: _unsafe_kernel_text_initialized" (bsd_init, DTrace).
 Cause: /chosen/kernel-ctrr-to-be-enabled missing (iBoot property). update-macos-image.py now adds it with value 0. Not tested yet.
+
+2026-12-26 18:55: MILESTONE 2. No panic. IOKit, AMFI, AppleCredentialManager, SoftwareAES, AppleKeyStore, networking core and APFS (3288.60.7) load,
+then "Waiting on <dict> IOProviderClass IOMedia, UUID 84581E99-85BE-4957-AC53-2947E887B3E4": the kernel waits for the macOS System volume.
+kernel-ctrr-to-be-enabled confirmed. Next: a root disk that does not touch the existing partitions.
