@@ -158,3 +158,5 @@ Host tests: tests/ReadOnlyFile.cpp (gate over all request types, no write doorbe
 2026-12-26 20:17: check-storage.py on the device: six LUNs, main and backup tables ok, 0 duplicate or empty IDs. sda: super 22.0, userdata 105.5,
 linux 104.0 GiB; all small partitions together 3.57 GiB. TB710FU-WOA drives the same controller with Microsoft's inbox storufs.sys
 (QCOM24A5, 0x1D84000 length 0x15000, GSIV 297). Plan: small-partition backup, then userdata smaller, new Windows partition, linux not moved.
+2026-12-26 20:19: backup-small.py on the device: 117 parts verified, 0.30 GiB. windows/make-room.py prepared (plan by default; userdata 105.5 -> 25 GiB,
+win_esp 0.5, windows 80 GiB, linux entry unchanged). Tested on sparse disk images only; not applied.
