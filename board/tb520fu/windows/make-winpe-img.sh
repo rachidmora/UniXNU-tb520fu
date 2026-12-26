@@ -38,13 +38,15 @@ for f in "$LOADER" "$BCD" "$SDI" "$WIM"; do [ -f "$f" ] || { echo "not Windows A
 if [ -n "$DRV" ]; then
   for t in wimlib-imagex; do command -v $t >/dev/null || { echo "missing $t: apt install wimtools" >&2; exit 1; }; done
   python3 -c 'import hivex' 2>/dev/null || { echo "missing python3-hivex: apt install python3-hivex" >&2; exit 1; }
-  for f in tb520pogo.inf tb520pogo.sys; do [ -f "$DRV/$f" ] || { echo "missing $DRV/$f" >&2; exit 1; }; done
+  for f in tb520pogo.inf tb520pogo.sys tb520pogo.cat testcert.reg; do [ -f "$DRV/$f" ] || { echo "missing $DRV/$f" >&2; exit 1; }; done
   S="$M.stage"; rm -rf "$S"; mkdir -p "$S/tb520"
   cp "$WIM" "$S/boot.wim"; cp "$BCD" "$S/BCD"; chmod u+w "$S/boot.wim" "$S/BCD"
-  cp "$DRV/tb520pogo.inf" "$DRV/tb520pogo.sys" "$S/tb520/"
+  cp "$DRV"/tb520pogo.{inf,sys,cat} "$DRV/testcert.reg" "$S/tb520/"
   printf '[LaunchApps]\r\n%%SYSTEMROOT%%\\System32\\cmd.exe, "/k X:\\tb520\\start.cmd"\r\n' > "$S/winpeshl.ini"
-  printf '%s\r\n' '@echo off' 'wpeinit' 'echo Loading the TB520FU keyboard driver' 'drvload X:\tb520\tb520pogo.inf' \
-    'echo drvload result: %errorlevel%' 'ping -n 4 127.0.0.1 >nul' 'type C:\Windows\tb710pogo.log 2>nul' \
+  printf '%s\r\n' '@echo off' 'wpeinit' 'echo Loading the TB520FU keyboard driver' 'reg import X:\tb520\testcert.reg' \
+    'drvload X:\tb520\tb520pogo.inf' \
+    'echo drvload result: %errorlevel%' 'ping -n 4 127.0.0.1 >nul' \
+    'findstr /c:"!!!" /c:"!    " X:\Windows\INF\setupapi.dev.log 2>nul' \
     'echo Type here to test the keyboard. X:\setup.exe starts Windows Setup.' > "$S/tb520/start.cmd"
   IDX=$(wimlib-imagex info "$S/boot.wim" | sed -n 's/^Boot Index: *//p')
   [ "${IDX:-0}" -ge 1 ] || { echo "boot.wim has no boot image" >&2; exit 1; }

@@ -64,3 +64,6 @@ kernel starts, the Windows 11 Setup window draws on the UEFI framebuffer and rea
 That page is expected: the DSDT has no storage device on purpose. No input device works yet.
 Not checked: how many cores Windows started, stability beyond about 20 seconds, 8-core MADT under load.
 Next: input (USB host or NT36532 touch), then UFS in the DSDT, only after backup and a disk layout agreed with the user.
+
+Keyboard driver, first try 2026-12-26: Windows PE starts, drvload refuses the package with 0xe000022f (no catalog). The
+driver never ran. Fix: sign.sh now makes and signs tb520pogo.cat; the test image imports the test certificate at start.
