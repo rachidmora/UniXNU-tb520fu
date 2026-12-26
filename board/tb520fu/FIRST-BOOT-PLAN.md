@@ -98,3 +98,8 @@ SE DMA as TB710FU-WOA does, with an SMMU context for SID 0xA3 that maps only the
 
 2026-12-26 12:36, bfdb70e: TOUCHSCREEN WORKS in Windows PE. if_dis=1 (FIFO is off in hardware), SMMU slot 106 / context 70,
 chip id 0E0004326503, firmware loaded, screen stayed on. About 120 reports per second, no checksum errors. Pen not tested.
+
+2026-12-26, owner's decision: macOS first, Windows paused (keyboard, touchpad and touch work in Windows PE), Linux stays the daily
+system. New Milestone 1 route, NOT TESTED: tools/make-macos-disk.sh wraps the kernel payload in a GPT disk image, which U-Boot loads
+from /winpe/winpe.img exactly like the Windows image. The UEFI menu searches every FAT volume for EFI/UniXNU/unixnu.toml.
+Success for this stage = XNU verbose text on screen. Without a root disk it should end at "Still waiting for root device" or a panic.
