@@ -26,9 +26,9 @@ python3 -I "$S/gen_nvt_fw_blob.py" "$FW" "$S/nvt_fw_blob.h" >/dev/null
 clang --target=aarch64-pc-windows-msvc -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector \
   -mno-outline-atomics -mgeneral-regs-only -c "$S/tb710touch.c" -o out/tb520touch.obj
 lib() { find wdk -type f -iname "$1" -ipath "*arm64*" -print -quit | grep . || { echo "library not found: $1" >&2; exit 1; }; }
-NT=$(lib ntoskrnl.lib); HC=$(lib hidclass.lib)
+NT=$(lib ntoskrnl.lib); HC=$(lib hidclass.lib); HAL=$(lib hal.lib)
 lld-link /DRIVER:WDM /SUBSYSTEM:NATIVE,10.0 /ENTRY:DriverEntry /NODEFAULTLIB /MACHINE:ARM64 /DYNAMICBASE /TSAWARE:NO /Brepro \
-  /OPT:REF /OPT:ICF /OUT:out/tb520touch.sys out/tb520touch.obj "$NT" "$HC"
+  /OPT:REF /OPT:ICF /OUT:out/tb520touch.sys out/tb520touch.obj "$NT" "$HC" "$HAL"
 cp "$S/tb520touch.inf" out/
 rm -rf build-touch out/tb520touch.obj
 ls -l out/tb520touch.sys out/tb520touch.inf
