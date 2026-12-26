@@ -112,3 +112,8 @@ Next: same image with vc-text=1, and look for /dev/ttyACM0 on the USB host.
 2026-12-26 13:08, same image with vc-text=1: still only the green bar, no /dev/ttyACM0 on the phone. So the stop is between
 DarwinEnter and PE_init_console. Next: tools/probe-macos-kernel.py puts UniXNU's own entry marks (blue, magenta) and its panic
 screen into the kernel in the image.
+
+2026-12-26 13:15: XNU RUNS ON THE TB520FU. Blue (first kernel instruction) and magenta (just before the MMU is switched on) bars
+appear, then nothing: no console text, no reset. So the stop is after the MMU enable site and before PE_init_console.
+Next: tools/trace-macos-kernel.py prints the calls of arm_init, arm_vm_init, PE_init_platform, ... and panic text on the screen,
+through page tables of its own (code and state in the reserved WinPE_Disk RAM area). Checked on a mock kernel only.
