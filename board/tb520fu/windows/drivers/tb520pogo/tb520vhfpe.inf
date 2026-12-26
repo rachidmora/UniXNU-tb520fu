@@ -1,0 +1,41 @@
+; Windows PE only. The virtual HID device that vhf.sys creates is set up by hidvhf.inf, which includes MsHidKmdf.inf.
+; Windows PE 26100 has mshidkmdf.sys but not MsHidKmdf.inf. This file does the same registration without the include.
+; An installed Windows has both files and does not need this one.
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = HIDClass
+ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider    = %MfgName%
+CatalogFile = tb520vhfpe.cat
+DriverVer   = 12/26/2026,1.0.0.1
+PnpLockdown = 1
+
+[Manufacturer]
+%MfgName% = Standard,NTARM64
+
+[Standard.NTARM64]
+%DeviceDesc% = VhfPe, HID_DEVICE_SYSTEM_VHF
+
+[VhfPe.NT]
+FeatureScore = F0
+
+[VhfPe.NT.HW]
+AddReg = VhfPe.AddReg
+
+[VhfPe.AddReg]
+HKR,,DeviceResetNotificationEnabled,0x00010001,1
+
+[VhfPe.NT.Services]
+AddService = mshidkmdf,0x00000002,VhfPe.Service
+
+[VhfPe.Service]
+DisplayName   = %ServiceDesc%
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %12%\mshidkmdf.sys
+
+[Strings]
+MfgName     = "TB520FU WoA"
+DeviceDesc  = "TB520FU virtual HID device (Windows PE)"
+ServiceDesc = "Pass-through HID to KMDF Filter Driver"

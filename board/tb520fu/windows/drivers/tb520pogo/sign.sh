@@ -2,6 +2,7 @@
 # Signs tb520pogo.sys and its catalog with a self-made test certificate (accepted by Windows only in test-signing mode).
 # The private key stays in $KEYDIR on this machine. Never commit or share it.
 set -euo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-$HOME/tb/win/drv/out}; KEYDIR=${KEYDIR:-$HOME/tb/win/testkey}
 for t in osslsigncode git make gcc openssl python3; do command -v $t >/dev/null || { echo "missing $t: apt install osslsigncode git make gcc openssl python3" >&2; exit 1; }; done
 umask 077; mkdir -p "$KEYDIR"
@@ -20,6 +21,12 @@ make -C "$GC" >/dev/null 2>&1
 (cd "$P" && "$GC/gencat.sh" -T "$(date -u +%y%m%d%H%M%SZ)" -O _v100_ARM64_24H2 -A 2:10.0 -h TBKB0520 -o "$OUT/unsigned.cat" tb520pogo.inf tb520pogo.sys)
 osslsigncode sign -h sha256 -certs "$KEYDIR/cert.pem" -key "$KEYDIR/key.pem" -in "$OUT/unsigned.cat" -out "$P/tb520pogo.cat"
 chmod 644 "$P/tb520pogo.cat"; rm -f "$OUT/unsigned.cat"
+
+# Second package, for the Windows PE test image only (see the comment in the file).
+install -m 644 "$HERE/tb520vhfpe.inf" "$P/"
+(cd "$P" && "$GC/gencat.sh" -T "$(date -u +%y%m%d%H%M%SZ)" -O _v100_ARM64_24H2 -A 2:10.0 -h HID_DEVICE_SYSTEM_VHF -o "$OUT/unsigned.cat" tb520vhfpe.inf)
+osslsigncode sign -h sha256 -certs "$KEYDIR/cert.pem" -key "$KEYDIR/key.pem" -in "$OUT/unsigned.cat" -out "$P/tb520vhfpe.cat"
+chmod 644 "$P/tb520vhfpe.cat"; rm -f "$OUT/unsigned.cat"
 
 # The certificate (public part only) as a registry file, so that the Windows PE test image trusts it while it runs.
 openssl x509 -in "$KEYDIR/cert.pem" -outform DER | python3 -Ic '

@@ -79,3 +79,7 @@ the U-Boot devicetree. Now switched on by the UEFI-test U-Boot, which also print
 
 2026-12-26 11:45, U-Boot cc17887 with LDO1 on, same driver: the keyboard answers, 118 valid frames, correct key codes
 (l k n b v v c x z a, Caps Lock). LDO1 was the missing supply. Whether the keys reach the Windows prompt is not known yet.
+
+2026-12-26 11:47: keys arrive in the driver but not in Windows, Caps Lock light stays off. windows/check-vhf.sh: hidvhf.inf
+includes MsHidKmdf.inf, which full Windows 26100 has and its Windows PE does not. tb520vhfpe.inf (PE only) does the same
+registration without the include. Not tested yet.

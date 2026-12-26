@@ -38,17 +38,22 @@ for f in "$LOADER" "$BCD" "$SDI" "$WIM"; do [ -f "$f" ] || { echo "not Windows A
 if [ -n "$DRV" ]; then
   for t in wimlib-imagex; do command -v $t >/dev/null || { echo "missing $t: apt install wimtools" >&2; exit 1; }; done
   python3 -c 'import hivex' 2>/dev/null || { echo "missing python3-hivex: apt install python3-hivex" >&2; exit 1; }
-  for f in tb520pogo.inf tb520pogo.sys tb520pogo.cat testcert.reg; do [ -f "$DRV/$f" ] || { echo "missing $DRV/$f" >&2; exit 1; }; done
+  for f in tb520pogo.inf tb520pogo.sys tb520pogo.cat tb520vhfpe.inf tb520vhfpe.cat testcert.reg; do [ -f "$DRV/$f" ] || { echo "missing $DRV/$f" >&2; exit 1; }; done
   S="$M.stage"; rm -rf "$S"; mkdir -p "$S/tb520"
   cp "$WIM" "$S/boot.wim"; cp "$BCD" "$S/BCD"; chmod u+w "$S/boot.wim" "$S/BCD"
-  cp "$DRV"/tb520pogo.{inf,sys,cat} "$DRV/testcert.reg" "$S/tb520/"
+  cp "$DRV"/tb520pogo.{inf,sys,cat} "$DRV"/tb520vhfpe.{inf,cat} "$DRV/testcert.reg" "$S/tb520/"
   printf '[LaunchApps]\r\n%%SYSTEMROOT%%\\System32\\cmd.exe, "/k X:\\tb520\\start.cmd"\r\n' > "$S/winpeshl.ini"
   printf '%s\r\n' '@echo off' 'mode con cols=150 lines=50 >nul 2>nul' 'wpeinit' 'reg import X:\tb520\testcert.reg' \
-    'drvload X:\tb520\tb520pogo.inf' \
-    'echo drvload result: %errorlevel%' 'echo Reading the driver log, 15 seconds. Press some keys now.' 'set T0=%time%' 'ping -n 16 127.0.0.1 >nul' \
+    'drvload X:\tb520\tb520vhfpe.inf' 'set R1=%errorlevel%' 'drvload X:\tb520\tb520pogo.inf' 'set R2=%errorlevel%' \
+    'ping -n 4 127.0.0.1 >nul' 'drvload X:\tb520\tb520vhfpe.inf' 'set R3=%errorlevel%' \
+    'echo drvload results: %R1% %R2% %R3%' 'echo Reading the driver log, 15 seconds. Press some keys now.' 'set T0=%time%' 'ping -n 16 127.0.0.1 >nul' \
     'cls' 'echo === waited from %T0% to %time%' \
     'echo === DRIVER LOG' \
     'if exist X:\Windows\tb520pogo.log (type X:\Windows\tb520pogo.log) else (echo NO DRIVER LOG)' \
+    'echo === SETUP ERRORS' \
+    'for /f "usebackq tokens=1,*" %%a in ("X:\Windows\INF\setupapi.dev.log") do if "%%a"=="!!!" echo %%b' \
+    'echo === DEVICES, drvload results: %R1% %R2% %R3%' \
+    'pnputil /enum-devices /class HIDClass' 'pnputil /enum-devices /class Keyboard' \
     'echo === END' \
     'echo Type here to test the keyboard. X:\setup.exe starts Windows Setup.' > "$S/tb520/start.cmd"
   IDX=$(wimlib-imagex info "$S/boot.wim" | sed -n 's/^Boot Index: *//p')
