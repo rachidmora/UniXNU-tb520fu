@@ -131,3 +131,7 @@ corecrypto self-tests (all passed) and IOKit start. Then "CPU configuration in d
 Cause: /arm-io in our ADT is empty, so ArmCpu cannot map the GIC, its start fails and Apple's CPU class takes the cores.
 tools/update-macos-image.py adds /arm-io/intc and switches off TB710FU-tuned drivers that start by default. Not tested yet.
 Storage: SourceStorage.cpp returns at once unless native-source-storage=1, which this image does not pass; no UFS node in the ADT.
+
+2026-12-26 18:47: past the CPU stage: ArmCpu + GIC work, other cores keep printing after the panic, IOKit starts Apple's kexts, TB710FU drivers
+report "disabled". Stop: machine_routines.c "Assertion failed: _unsafe_kernel_text_initialized" (bsd_init, DTrace).
+Cause: /chosen/kernel-ctrr-to-be-enabled missing (iBoot property). update-macos-image.py now adds it with value 0. Not tested yet.

@@ -4,6 +4,8 @@
   - CPU cluster types (adt-cpu-clusters.py)
   - /arm-io/intc: the GICv3 interrupt controller. Without it ArmCpu cannot start and Apple's AppleARMCPU takes the cores and panics
     with "CPU configuration in device tree is invalid". Values: Linux sm8650.dtsi; on the tablet they are compared with the live tree.
+  - /chosen kernel-ctrr-to-be-enabled = 0: normally written by iBoot. Without it ml_unsafe_kernel_text() asserts (xnu
+    osfmk/arm64/machine_routines.c, first asked by DTrace). 0 = no Apple CTRR hardware; the sheng and vermeer ports use the same value.
   - Kernel arguments: drivers tuned for the TB710FU that start by default are switched off, and so are two debug panics.
 Native UFS storage stays off: this tool refuses to write arguments that contain native-source-storage or native-ufs.
 
@@ -54,6 +56,15 @@ def add_gic(data):
     return adt.pack(tree)
 
 
+def add_chosen(data):
+    tree, _ = adt.parse(data)
+    chosen = next(c for c in tree[1] if adt.get(c, b'name') == b'chosen\0')
+    key = b'kernel-ctrr-to-be-enabled'
+    chosen[0][:] = [p for p in chosen[0] if p[0].split(b'\0')[0] != key]
+    chosen[0].append(prop(key.decode(), struct.pack('<I', 0)))
+    return adt.pack(tree)
+
+
 def new_args(text):
     m = re.search(r'(?m)^args = "(.*)"$', text)
     assert m, 'no kernel arguments in unixnu.toml'
@@ -77,10 +88,10 @@ def main():
         assert read(name) == data, f'read-back of {name} differs'
     check_live_gic()
     old = read(ADT)
-    new = add_gic(adt.add_clusters(old))
+    new = add_chosen(add_gic(adt.add_clusters(old)))
     text, line = new_args(read(TOML).decode())
     write(ADT, new); write(TOML, text.encode())
-    print(f'hardware description: {len(old)} -> {len(new)} bytes, interrupt controller added')
+    print(f'hardware description: {len(old)} -> {len(new)} bytes, interrupt controller and kernel-ctrr-to-be-enabled present')
     print('kernel arguments:', line)
 
 
