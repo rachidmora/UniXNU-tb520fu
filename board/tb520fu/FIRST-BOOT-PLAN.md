@@ -87,7 +87,7 @@ registration without the include.
 2026-12-26 12:08, commit a239b87: KEYBOARD WORKS in Windows PE (typed text at the prompt). HID keyboard, touch pad, consumer
 control and input configuration devices are all "Started". The touchpad moves the pointer. Caps Lock light not confirmed yet.
 
-2026-12-26, touchscreen for Windows PE, NOT TESTED on hardware: windows/drivers/tb520touch, a port of TB710FU-WOA's tb710touch
+2026-12-26, touchscreen for Windows PE: windows/drivers/tb520touch, a port of TB710FU-WOA's tb710touch
 (same NT36532, same SPI controller 0xA90000, same GPIO 161/162). Changed: panel size and orientation as in Linux, FIFO instead
 of DMA, clocks and pins set by the driver. U-Boot turns on LDO14 (3.2 V). DSDT gets TBTP0520. The chip also drives the panel:
 a failed firmware load may turn the screen black until the next restart.
@@ -95,3 +95,6 @@ a failed firmware load may turn the screen black until the next restart.
 2026-12-26 12:26, first touch test (5058aa5): the driver starts, clock and SPI firmware (0x102) look right, but the first
 3-byte transfer never completes in FIFO mode (mirq 0, status 0x41). The log appears only after about 20 s. Next version uses
 SE DMA as TB710FU-WOA does, with an SMMU context for SID 0xA3 that maps only the two buffer pages. It also logs IF_DISABLE_RO.
+
+2026-12-26 12:36, bfdb70e: TOUCHSCREEN WORKS in Windows PE. if_dis=1 (FIFO is off in hardware), SMMU slot 106 / context 70,
+chip id 0E0004326503, firmware loaded, screen stayed on. About 120 reports per second, no checksum errors. Pen not tested.
