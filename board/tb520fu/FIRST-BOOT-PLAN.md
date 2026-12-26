@@ -142,3 +142,4 @@ kernel-ctrr-to-be-enabled confirmed. Next: a root disk that does not touch the e
 
 2026-12-26 18:58: the kernel's USB serial console enumerates on this tablet (1209:0001 seen by the phone), so the TB710FU rails, eUSB2 PHY and
 DWC3 code work here unchanged. The phone kernel has no CDC-ACM driver; tools/maclog.py reads the log through usbfs instead (not tested on the phone yet).
+2026-12-26 18:58: maclog.py works on the phone: full text log, "stage=ready failure=-", configured=1 dtr=1. Kernel still alive at the root wait.
