@@ -173,3 +173,6 @@ Note: TB710FU-WOA reads descriptor byte 4 (bBootLunID) for this; the write-prote
 2026-12-26 21:10: WINDOWS 11 STARTS FROM THE INTERNAL STORAGE. UEFI menu lists the ESP on the UFS, inbox storufs.sys runs, setup reaches the
 specialize step and our drivers.cmd. pnputil then asks "Windows can't verify the publisher": the certificate from testcert.reg is not
 trusted there, and no input device can answer. install-windows.py now uses certutil and installs only packages that verify.
+2026-12-26 21:20: after that run Linux starts normally, check-storage: 0 duplicates, all tables ok; btrfs device stats all 0.
+drivers.log: Windows' clock said 04/01/2024, so the certificate (made 2026-12) was not valid yet. That is the cause of the prompt.
+drivers.cmd now sets the clock to the installation time first. Open: Windows has no RTC, the clock restarts in 2024 at every start.

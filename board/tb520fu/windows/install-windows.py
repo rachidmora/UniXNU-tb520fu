@@ -10,7 +10,7 @@ Method after deinthoedoka/TB710FU-WOA (MIT), packaging/woa-pack/build_direct_sta
 wimlib applies the image to a 4096-byte-sector NTFS volume, an answer file skips the setup questions.
 Windows needs the UEFI build with the storage device in its DSDT; with other builds it cannot start from here.
 """
-import os, re, shutil, struct, subprocess, sys, tempfile, uuid, zlib
+import os, re, shutil, struct, subprocess, sys, tempfile, time, uuid, zlib
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -85,6 +85,8 @@ UNATTEND = f'''<?xml version="1.0" encoding="utf-8"?>
 DRIVERS_CMD = r'''@echo off
 set LOG=C:\TB520\drivers.log
 echo === %DATE% %TIME% >> %LOG%
+rem There is no clock driver: Windows starts in April 2024, before the certificate was made, and then does not accept it.
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=[datetime]::SpecifyKind([datetime]'INSTALLED','Utc'); if ([datetime]::UtcNow -lt $t) { Set-Date $t.ToLocalTime() }" >> %LOG% 2>&1
 certutil -f -addstore Root C:\TB520\drv\tb520.cer >> %LOG% 2>&1
 certutil -f -addstore TrustedPublisher C:\TB520\drv\tb520.cer >> %LOG% 2>&1
 rem pnputil asks with a window when the publisher is not trusted, and nobody can answer it here: install only what verifies.
@@ -187,6 +189,8 @@ def main():
     need = ('tb520pogo.inf', 'tb520pogo.sys', 'tb520pogo.cat', 'tb520touch.inf', 'tb520touch.sys', 'tb520touch.cat', 'testcert.reg')
     missing = [n for n in need if not (Path(drv) / n).is_file()]
     if missing: stop(f'missing in {drv}: ' + ' '.join(missing))
+    now = time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime())
+    if now < '2026-12-26': stop('the clock of this Linux is wrong')
     cer = certificate(Path(drv) / 'testcert.reg')
     disk, esp_id, win_id = layout()
     index, size = edition(esd)
@@ -211,7 +215,7 @@ def main():
         extra = t / 'extra/TB520'; (extra / 'drv').mkdir(parents=True)
         for n in need: shutil.copyfile(Path(drv) / n, extra / 'drv' / n)
         (extra / 'drv/tb520.cer').write_bytes(cer)
-        crlf(extra / 'drivers.cmd', DRIVERS_CMD); crlf(extra / 'SetupComplete.cmd', SETUPCOMPLETE)
+        crlf(extra / 'drivers.cmd', DRIVERS_CMD.replace('INSTALLED', now)); crlf(extra / 'SetupComplete.cmd', SETUPCOMPLETE)
         run('wimlib-imagex', 'capture', t / 'extra', t / 'extra.wim', 'tb520', '--compress=none', stdout=subprocess.DEVNULL)
         run('wimlib-imagex', 'apply', t / 'extra.wim', 1, win)
 
