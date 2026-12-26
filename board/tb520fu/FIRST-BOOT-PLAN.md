@@ -72,3 +72,7 @@ Keyboard driver on hardware, 2026-12-26 11:29: device starts, plug detected, GPI
 (se_fw 0x206, proto 2), 921600 baud set, wake bytes written without error. No frame received, no key.
 Difference to Linux: the Windows driver waits for the heartbeat before it sends "power on" (6a 03 36 01 00); a sleeping
 keyboard sends none. Changed to the Linux order, plus TX pull-up as in the DTS. Not proven yet.
+
+2026-12-26 11:39, driver 9a9dc3f: 24 power-on commands and 3 supply cycles, 0 bytes received. RX (GPIO11) and wake (GPIO171)
+read low and the UART reports a break; in Linux both are high. Suspect: PM8550B LDO1 (1.8 V), always-on in Linux, absent from
+the U-Boot devicetree. Now switched on by the UEFI-test U-Boot, which also prints its state. Not proven yet.

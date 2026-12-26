@@ -12,3 +12,21 @@
 	/delete-property/ clocks;
 	/delete-property/ power-domains;
 };
+
+/*
+ * Keyboard cover: Linux keeps PM8550B LDO1 on (always-on, 1.8 V, HPM); this U-Boot devicetree did not describe it, and in
+ * Windows the UART RX and wake lines stayed low. Same values as kernel/dts/sm8650-lenovo-tb520fu.dts.
+ * LDO8, which TB710FU-WOA also turns on for its cover, has no user in the TB520FU Linux devicetree and is left alone.
+ */
+&apps_rsc {
+	regulators-0 {
+		vreg_l1b_1p8: ldo1 {
+			regulator-name = "vreg_l1b_1p8";
+			regulator-always-on;
+			regulator-boot-on;
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+	};
+};
