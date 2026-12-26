@@ -43,14 +43,15 @@ if [ -n "$DRV" ]; then
   cp "$WIM" "$S/boot.wim"; cp "$BCD" "$S/BCD"; chmod u+w "$S/boot.wim" "$S/BCD"
   cp "$DRV"/tb520pogo.{inf,sys,cat} "$DRV/testcert.reg" "$S/tb520/"
   printf '[LaunchApps]\r\n%%SYSTEMROOT%%\\System32\\cmd.exe, "/k X:\\tb520\\start.cmd"\r\n' > "$S/winpeshl.ini"
-  printf '%s\r\n' '@echo off' 'mode con cols=150 lines=50' 'wpeinit' 'reg import X:\tb520\testcert.reg' \
+  printf '%s\r\n' '@echo off' 'mode con cols=150 lines=50 >nul 2>nul' 'wpeinit' 'reg import X:\tb520\testcert.reg' \
     'drvload X:\tb520\tb520pogo.inf' \
     'echo drvload result: %errorlevel%' 'echo Reading the driver log, 15 seconds...' 'ping -n 16 127.0.0.1 >nul' \
-    'sc query tb520pogo | findstr STATE' \
-    'reg query HKLM\SYSTEM\CurrentControlSet\Enum\ACPI\TBKB0520 /s | findstr /i "Service ConfigFlags Problem"' \
-    'if not exist X:\Windows\tb520pogo.log echo NO DRIVER LOG' \
-    'findstr /v "TOUCHDIAG PTP" X:\Windows\tb520pogo.log' \
-    'findstr /c:"!!!" X:\Windows\INF\setupapi.dev.log 2>nul' \
+    'cls' 'echo === DEVICE' \
+    'reg query HKLM\SYSTEM\CurrentControlSet\Services\tb520pogo\Enum' \
+    'reg query HKLM\SYSTEM\CurrentControlSet\Enum\ACPI\TBKB0520 /s /v ConfigFlags' \
+    'echo === DRIVER LOG' \
+    'if exist X:\Windows\tb520pogo.log (type X:\Windows\tb520pogo.log) else (echo NO DRIVER LOG)' \
+    'echo === END' \
     'echo Type here to test the keyboard. X:\setup.exe starts Windows Setup.' > "$S/tb520/start.cmd"
   IDX=$(wimlib-imagex info "$S/boot.wim" | sed -n 's/^Boot Index: *//p')
   [ "${IDX:-0}" -ge 1 ] || { echo "boot.wim has no boot image" >&2; exit 1; }
