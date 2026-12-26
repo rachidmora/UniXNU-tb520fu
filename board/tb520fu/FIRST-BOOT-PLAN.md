@@ -181,3 +181,11 @@ drivers.cmd now sets the clock to the installation time first. Open: Windows has
 and UFSDxe's flushes on LUN 1-4 were refused with sense 07/27 (write protected). No input: drivers.log says "basic constraint extension has not been
 observed" for both catalogs. The test certificate was CA:TRUE (openssl req -x509 default). sign.sh now issues CA:FALSE, valid from 2024.
 install-windows.py: second way that signs inside Windows (TB710FU-WOA method), French keyboard layout, automatic shutdown when no input device works.
+
+2026-12-26 22:04: WINDOWS DESKTOP WITH WORKING INPUT from the internal storage (reported by the owner; not itemised per device).
+22:11: Linux checks after it: 0 duplicate partition IDs, btrfs device stats all 0. After "Restart" in Windows, Linux first hung at tty1 without
+picture and Wi-Fi; a full power-off fixed it. Rule: "Shut down", 30 s, then Linux. Cause not known.
+22:30: Wi-Fi prepared, NOT RUN YET. firmware/build-on-vps.sh windows-wifi adds PadWifiDxe (PCIe 0 + WCN7850 start, from TB710FU-WOA). It adds the PCIe
+devices to ACPI only when the chip answers. windows/drivers/wifi builds the driver package from the owner's copy of Dell's DTKVM package
+(1.0.4478.2200, exactly the file TB710FU-WOA's patch expects); windows/add-files.py copies a folder into the installed Windows.
+Checked here: the C code compiles against stub headers, the bridge driver compiles, SSDT checksum. The real UEFI build is still to be done.

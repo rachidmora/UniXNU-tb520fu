@@ -157,6 +157,7 @@ storage() {
          -e 's/DEFINE PAD_STORAGE *= 0/DEFINE PAD_STORAGE             = 1/' \
          -e "s/DEFINE PAD_ACPI *= 0/DEFINE PAD_ACPI                = ${ACPI:-1}/" \
          -e "s/DEFINE PAD_WINDOWS_UFS *= 0/DEFINE PAD_WINDOWS_UFS         = ${WINDOWS_UFS:-0}/" \
+         -e "s/DEFINE PAD_WINDOWS_WIFI *= 0/DEFINE PAD_WINDOWS_WIFI        = ${WINDOWS_WIFI:-0}/" \
          -e "s/DEFINE PAD_KEYS *= 0/DEFINE PAD_KEYS                = ${KEYS:-1}/" "$D"
   if [ "${WINDOWS_UFS:-0}" = 1 ]; then
     # only in the Mu tree; prepare() copies the table without storage back before every other build
@@ -180,5 +181,7 @@ storage() {
 
 # The same, but Windows gets the internal storage (UFS0 in the DSDT). Only for Windows installed by windows/install-windows.py.
 windows() { WINDOWS_UFS=1; ACPI=1; IMAGE=uefi-windows; storage; }
+# The same plus the Wi-Fi chip (PadWifiDxe). A separate file, so that uefi-windows.img stays as the known good one.
+windows_wifi() { WINDOWS_UFS=1; WINDOWS_WIFI=1; ACPI=1; IMAGE=uefi-windows-wifi; storage; }
 
-case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; usblog) usblog ;; native) native ;; rail) rail ;; marks) marks ;; ramdisk) ramdisk ;; storage) storage ;; windows) windows ;; *) echo "usage: $0 prepare|dtb|build|usblog|native|rail|marks|ramdisk|storage|windows"; exit 2 ;; esac
+case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; usblog) usblog ;; native) native ;; rail) rail ;; marks) marks ;; ramdisk) ramdisk ;; storage) storage ;; windows) windows ;; windows-wifi) windows_wifi ;; *) echo "usage: $0 prepare|dtb|build|usblog|native|rail|marks|ramdisk|storage|windows|windows-wifi"; exit 2 ;; esac
