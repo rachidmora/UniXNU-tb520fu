@@ -45,8 +45,8 @@ def sub_n(old, new, count):
 
 sub('#define TLMM_GPIO40_PHYS      0x0F128000ULL', '#define TLMM_GPIO60_PHYS      0x0F13C000ULL')
 sub('#define TLMM_GPIO41_PHYS      0x0F129000ULL', '#define TLMM_GPIO61_PHYS      0x0F13D000ULL')
-sub_n('TLMM_GPIO40_PHYS);', 'TLMM_GPIO60_PHYS);', 2)
-sub_n('TLMM_GPIO41_PHYS);', 'TLMM_GPIO61_PHYS);', 2)
+sub_n('TLMM_GPIO40_PHYS)', 'TLMM_GPIO60_PHYS)', 2)
+sub_n('TLMM_GPIO41_PHYS)', 'TLMM_GPIO61_PHYS)', 2)
 sub_n('"FOLLOWER(GPIO40/41)"', '"FOLLOWER(GPIO60/61)"', 2)
 sub('#define SY7758_I2C_ADDR       0x2Eu', '#define SY7758_I2C_ADDR       0x11u  /* KTZ8866 */')
 sub('#define SY7758_REG_BRT_L      0x10u', '#define SY7758_REG_BRT_L      0x04u')
