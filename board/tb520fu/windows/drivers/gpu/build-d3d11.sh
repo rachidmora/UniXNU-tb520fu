@@ -10,7 +10,7 @@ fetch() { rm -rf "$3"; git init -q "$3"; git -C "$3" fetch -q --depth 1 "$1" "$2
 fetch https://github.com/SharkyWoA/Adreno740-D3D11-DXVK 520cc3c8fd2f3926140b874fcbce418d6656ee41 /tmp/a740/umd/d3d11
 # the D3D11 driver includes ../../kmd/src/adreno740_escape.h: give it the header of the kernel driver we really use
 fetch https://github.com/deinthoedoka/TB710FU-WOA 8fa14c359f61d23d89373e99fcbf7c0a1309e008 /tmp/tb710-woa
-mkdir -p /tmp/a740/kmd/src && cp /tmp/tb710-woa/drivers/tb710gpu/src/adreno740_escape.h /tmp/a740/kmd/src/
+mkdir -p /tmp/a740/kmd/src && cp /tmp/tb710-woa/drivers/tb710gpu/src/*.h /tmp/a740/kmd/src/
 fetch https://github.com/anonymix007/dxvk 086cea5b0008506d2c0779722f088998b0f00982 /tmp/dxvk-umd
 git -C /tmp/dxvk-umd submodule update -q --init --recursive --depth 1 include/vulkan include/spirv subprojects/dxbc-spirv
 python3 /tmp/a740/umd/d3d11/apply_dxvk_adreno740.py /tmp/dxvk-umd
