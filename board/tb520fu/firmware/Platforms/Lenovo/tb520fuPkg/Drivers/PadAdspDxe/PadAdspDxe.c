@@ -9,6 +9,7 @@
 #include <Library/BaseLib.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/DebugLib.h>
+#include <Library/DevicePathLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
 #include <Protocol/LoadedImage.h>
@@ -32,6 +33,21 @@ IsWindowsBootManager (EFI_HANDLE Handle)
 
   if (EFI_ERROR (gBS->HandleProtocol (Handle, &gEfiLoadedImageProtocolGuid, (VOID **)&Image)) || Image->ImageBase == NULL) {
     return FALSE;
+  }
+  // the file name in the load path, for a boot manager whose debug record is not loaded
+  if (Image->FilePath != NULL && DevicePathType (Image->FilePath) == MEDIA_DEVICE_PATH &&
+      DevicePathSubType (Image->FilePath) == MEDIA_FILEPATH_DP) {
+    CONST CHAR16 *File = ((FILEPATH_DEVICE_PATH *)Image->FilePath)->PathName;
+    for (; *File != L'\0'; File++) {
+      CONST CHAR16 *Want = L"bootmgfw";
+      UINTN Index = 0;
+      while (Want[Index] != L'\0' && (File[Index] | 0x20) == Want[Index]) {
+        Index++;
+      }
+      if (Want[Index] == L'\0') {
+        return TRUE;
+      }
+    }
   }
   Base = Image->ImageBase;
   for (Offset = 0; Offset + sizeof (Name) - 1 <= Image->ImageSize; Offset++) {
@@ -58,16 +74,21 @@ StartAdsp (VOID)
     gBS->SetWatchdogTimer (300, 0, 0, NULL);
     Print (L"ADSP: start returned %r\n", Status);
   }
-  DEBUG ((DEBUG_WARN, "PadAdspDxe: %r\n", Status));
+  DEBUG ((DEBUG_ERROR, "PadAdspDxe: ADSP start returned %r\n", Status));
   gBS->Stall (8000000);  // long enough to read or photograph the result
 }
 
 STATIC EFI_STATUS EFIAPI
 PadStartImage (EFI_HANDLE Handle, UINTN *ExitDataSize, CHAR16 **ExitData)
 {
-  if (!mDone && IsWindowsBootManager (Handle)) {
-    mDone = TRUE;
-    StartAdsp ();
+  if (!mDone) {
+    BOOLEAN Windows = IsWindowsBootManager (Handle);
+    // DEBUG goes to the screen on this firmware: shows that the hook runs and what it saw
+    DEBUG ((DEBUG_ERROR, "PadAdspDxe: StartImage, windows=%d\n", Windows));
+    if (Windows) {
+      mDone = TRUE;
+      StartAdsp ();
+    }
   }
   return mStartImage (Handle, ExitDataSize, ExitData);
 }
@@ -75,6 +96,7 @@ PadStartImage (EFI_HANDLE Handle, UINTN *ExitDataSize, CHAR16 **ExitData)
 EFI_STATUS EFIAPI
 PadAdspEntry (EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable)
 {
+  DEBUG ((DEBUG_ERROR, "PadAdspDxe: loaded\n"));
   mStartImage = gBS->StartImage;
   gBS->StartImage = PadStartImage;
   gBS->Hdr.CRC32 = 0;
