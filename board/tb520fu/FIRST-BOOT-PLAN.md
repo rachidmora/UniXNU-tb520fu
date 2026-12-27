@@ -202,3 +202,9 @@ Checked here: the C code compiles against stub headers, the bridge driver compil
 - GPU0 added to the Windows DSDT. Zap region 0x9B09A000 is inside the UEFI's `PIL_Reserved`.
 - Not done: user-mode drivers (no game acceleration), brightness through this driver, any test on the tablet.
 - Order: Wi-Fi and keys first; GPU only after that works, built with `gpu/build.sh` on the VPS.
+
+## 2026-12-27 14:50: Wi-Fi works in Windows (owner's photos)
+- Booted `uboot-windows-wifi.img` (sha 725279e8) with `fastboot boot`; Device Manager showed the Network Controller.
+- After `INSTALL-WIFI.cmd`: `tb710wcn` connected 16/16 vectors and interrupts counted up. No networks at first;
+  after a shut down and a new boot the tablet was connected to a Wi-Fi network.
+- Not yet checked: speed, stability, Bluetooth, power and volume keys, brightness.
