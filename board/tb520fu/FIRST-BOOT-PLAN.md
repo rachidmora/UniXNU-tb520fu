@@ -208,3 +208,10 @@ Checked here: the C code compiles against stub headers, the bridge driver compil
 - After `INSTALL-WIFI.cmd`: `tb710wcn` connected 16/16 vectors and interrupts counted up. No networks at first;
   after a shut down and a new boot the tablet was connected to a Wi-Fi network.
 - Not yet checked: speed, stability, Bluetooth, power and volume keys, brightness.
+
+- 2026-12-27, GPU first install (kernel driver only, b78186f): driver loaded (Status OK, no crash dump) but black screen with
+  cursor. Log: flips stayed at 1, sampled pixels black. Likely cause (not proven): the kernel driver writes D3D11 user-mode
+  driver names into the registry at AddDevice although none were shipped. Recovered from Linux by renaming Adreno750.sys to
+  .off (Windows boot afterwards not yet confirmed).
+- Next package: D3D11 + Vulkan user-mode drivers (GitHub run 52129772033, artifact tb520fu-umd, compiled only, untested),
+  no registry rewriting by the kernel driver, and install-gpu.ps1 disables the GPU and shuts down unless confirmed.
