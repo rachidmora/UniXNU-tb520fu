@@ -226,3 +226,10 @@ Checked here: the C code compiles against stub headers, the bridge driver compil
 - `C:\Windows\tb710bt.log`: the only request from Windows was QUERY_CAPABILITIES, then the device was stopped; the chip start was cut short (253 ms instead of waiting 5 s).
 - TB710FU-WOA's driver reports ScoSupport 0 and MaxScoChannels 0. Microsoft requires ScoSupportHCIBypass and 1, else the stack is not loaded. `wifi/port_bt.py` changes both (driver 1.0.0.11).
 - Not known yet: whether the chip answers once Windows leaves the driver running. Calls through a Bluetooth headset are not expected to work.
+
+## 2026-12-27 21:45: the Windows partition's type broke Android (owner's and tablet reports)
+- Android crashed (`auth and reset failed for remoteproc-spss`; bootloader: `pil-SPSS Mount partition return Not Found`). The bootloader
+  finds that firmware by type GUID EBD0A0A2 (basic data), which `windows/make-room.py` also gave to the Windows partition, first on sda.
+- sda19's type changed to Linux data: the crash is gone; Android then showed `init_user0_failed` (old data after the userdata shrink,
+  factory reset needed, result not reported). Windows has not been started with the new type.
+- The ADSP table (`uefipil.cfg`) searches by the same type: `windows-adsp` now names `modem_b` instead. Not built, not run.

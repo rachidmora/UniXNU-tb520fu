@@ -164,6 +164,9 @@ storage() {
     # only in the Mu tree; prepare() copies the table without storage back before every other build
     cp "$HERE/Platforms/Lenovo/tb520fuPkg/AcpiTables/DSDT-storage.aml" "$MU/Platforms/Lenovo/tb520fuPkg/AcpiTables/DSDT.aml"
   fi
+  if [ "${WINDOWS_ADSP:-0}" = 1 ]; then
+    python3 -I "$HERE/patches/uefipil-adsp-by-name.py" "$MU/Binaries/tb520fu/RawFiles/uefipil.cfg" "${ADSP_PARTITION:-modem_b}"
+  fi
   STORAGE_PATCHES="mu-smmu-ufs-only mu-simplefb-display-clocks mu-lanai-actlr"
   for p in $STORAGE_PATCHES; do git -C "$MU" apply --check "$HERE/patches/$p.patch"; done
   storage_restore() {
