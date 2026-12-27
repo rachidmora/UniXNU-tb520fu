@@ -144,9 +144,10 @@ cp build-turnip27-arm64x/src/freedreno/vulkan/vulkan_freedreno.dll "$OUT/"
 cp "$WOA/drivers/tb710gpu/freedreno_icd.aarch64.json" "$OUT/"
 cp "$HERE/INSTALL-VULKAN.cmd" "$HERE/install-vulkan.ps1" "$OUT/"
 # the file must be ARM64X (also loads in x64 games) and export the Vulkan loader entry points
-llvm-readobj --coff-load-config "$OUT/vulkan_freedreno.dll" | grep -q -e CHPEMetadataPointer -e DynamicValueRelocTable
-llvm-readobj --coff-exports "$OUT/vulkan_freedreno.dll" | grep -E 'Name: vk'
-llvm-readobj --coff-exports "$OUT/vulkan_freedreno.dll" | grep -q 'Name: vk_icdGetInstanceProcAddr'
-llvm-readobj --coff-imports "$OUT/vulkan_freedreno.dll" | grep -E '^ +Name:'
+# readobj output goes to a file first: "| grep -q" would break the pipe and fail the script
+llvm-readobj --coff-load-config --coff-exports --coff-imports "$OUT/vulkan_freedreno.dll" > /tmp/readobj.txt
+grep -q -e CHPEMetadataPointer -e DynamicValueRelocTable /tmp/readobj.txt
+grep -E 'Name: ' /tmp/readobj.txt
+grep -q 'Name: vk_icdGetInstanceProcAddr' /tmp/readobj.txt
 sha256sum "$OUT"/*
 ls -l "$OUT"
