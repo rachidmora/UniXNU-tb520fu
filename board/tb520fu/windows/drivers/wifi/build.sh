@@ -84,9 +84,11 @@ mkdir -p "$T/pkg/bt/fw"
 if fwfile hmtbtfw20.tlv "$T/pkg/bt/fw/hmtbtfw20.tlv" && fwfile hmtnv20_Lapis.bin "$T/pkg/bt/fw/hmtnv20.bin"; then
   K2="$WORK/src/drivers/tb710bt"
   sed 's|"../../woa-drivers/tb710touch/wdm_arm64.h"|"../tb710touch/wdm_arm64.h"|' "$K2/tb710bt.c" > "$K2/tb520bt.c"
+  python3 -I "$HERE/port_bt.py" "$K2/tb520bt.c"
   clang $CFLAGS -c "$K2/tb520bt.c" -o "$T/tb710bt.obj"; rm "$K2/tb520bt.c"
   link "$T/pkg/bt/tb710bt.sys" "$T/tb710bt.obj"
-  cp "$K2/tb710bt.inf" "$T/pkg/bt/"
+  sed 's|^DriverVer *=.*|DriverVer   = 12/27/2026,1.0.0.11|' "$K2/tb710bt.inf" > "$T/pkg/bt/tb710bt.inf"
+  sed 's/\r$//; s/$/\r/' "$HERE/INSTALL-BT.cmd" > "$T/pkg/bt/INSTALL-BT.cmd"
   python3 -I - "$K2/install_bt.ps1" "$T/pkg/bt/install_bt.ps1" <<'PY'
 import sys
 s = open(sys.argv[1], 'rb').read()

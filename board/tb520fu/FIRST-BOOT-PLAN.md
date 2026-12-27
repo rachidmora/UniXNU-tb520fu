@@ -221,3 +221,8 @@ Checked here: the C code compiles against stub headers, the bridge driver compil
   shows Qualcomm Adreno 750, DirectX 11 (FL 11.1), temperature. Night light works.
 - Package 1.0.29 (4ae278d, KTZ8866 backlight in the GPU driver): owner reports all working, including brightness.
 - Not tested: a 3D load, a game, Vulkan programs, long-run stability.
+
+## 2026-12-27 16:45: Bluetooth Code 10, probable cause found (fix not yet run)
+- `C:\Windows\tb710bt.log`: the only request from Windows was QUERY_CAPABILITIES, then the device was stopped; the chip start was cut short (253 ms instead of waiting 5 s).
+- TB710FU-WOA's driver reports ScoSupport 0 and MaxScoChannels 0. Microsoft requires ScoSupportHCIBypass and 1, else the stack is not loaded. `wifi/port_bt.py` changes both (driver 1.0.0.11).
+- Not known yet: whether the chip answers once Windows leaves the driver running. Calls through a Bluetooth headset are not expected to work.
