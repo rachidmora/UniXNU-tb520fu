@@ -93,6 +93,18 @@ READ_LOCK_STATUS   = TRUE
     SECTION UI = "SecParti.cfg"
     SECTION RAW = Binaries/tb520fu/RawFiles/SecParti.cfg
   }
+!if $(PAD_WINDOWS_ADSP) == 1
+  # ADSP start for Windows: stock PIL chain (load order by depex, not in APRIORI, as TB710FU-WOA @ 8fa14c3 does)
+  INF Binaries/tb520fu/QcomPkg/Drivers/VcsDxe/VcsDxe.inf
+  INF Binaries/tb520fu/QcomPkg/Drivers/ICBDxe/ICBDxe.inf
+  INF Binaries/tb520fu/QcomPkg/Drivers/PILProxyDxe/PILProxyDxe.inf
+  INF Binaries/tb520fu/QcomPkg/Drivers/PILDxe/PILDxe.inf
+  INF tb520fuPkg/Drivers/PadAdspDxe/PadAdspDxe.inf
+  FILE FREEFORM = 21E9BDD9-6C3F-4F10-84A5-BBEC322741F1 {
+    SECTION UI = "uefipil.cfg"
+    SECTION RAW = Binaries/tb520fu/RawFiles/uefipil.cfg
+  }
+!endif
 !elseif $(PAD_RAMDISK_ONLY) == 1
   APRIORI DXE {
     !include Include/RamDiskDXE.inc
