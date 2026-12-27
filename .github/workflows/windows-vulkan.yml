@@ -1,0 +1,27 @@
+name: Windows Vulkan driver
+on:
+  workflow_dispatch:
+  push:
+    paths: ['board/tb520fu/windows/drivers/gpu/build-vulkan.sh', '.github/workflows/windows-vulkan.yml']
+permissions:
+  contents: read
+env:
+  LLVM_MINGW: llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-pip ninja-build python3-mako python3-yaml \
+            python3-packaging bison flex pkg-config glslang-tools curl xz-utils unzip git
+          pip3 install --break-system-packages 'meson>=1.5.0'
+          curl -fsSL "https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/$LLVM_MINGW.tar.xz" | tar -xJ -C /tmp
+          echo "/tmp/$LLVM_MINGW/bin" >> "$GITHUB_PATH"
+      - run: bash board/tb520fu/windows/drivers/gpu/build-vulkan.sh "$RUNNER_TEMP/vulkan"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tb520fu-vulkan
+          path: ${{ runner.temp }}/vulkan
