@@ -96,6 +96,18 @@ def buttons():
                   name(b"_CRS", b"\x11" + package_length(len(crs) + 2) + b"\x0a" + bytes([len(crs)]) + crs))
 
 
+def gpu():
+    """Adreno 750 and display engine, resources and order as GPU0 in TB710FU-WOA (GSIV 332); driver in drivers/gpu."""
+    crs = b""
+    for base, length in ((0x03D00000, 0x40000), (0x03D6A000, 0x26000), (0x03D90000, 0xA000), (0x03D9E000, 0x2000),
+                         (0x03DA0000, 0x40000), (0x0AE00000, 0xB0000), (0x0AF00000, 0x20000)):
+        crs += struct.pack("<BHBII", 0x86, 9, 1, base, length)         # Memory32Fixed, read/write
+    crs += struct.pack("<BHBBI", 0x89, 6, 0x01, 1, 332) + b"\x79\x00"  # Interrupt: level, active high, exclusive
+    return device(b"GPU0", name(b"_HID", b"\x0dQCOM0750\x00") + name(b"_CID", b"\x0dTB710GPU\x00") +
+                  name(b"_UID", b"\x00") + name(b"_CCA", b"\x00") +
+                  name(b"_CRS", b"\x11" + package_length(len(crs) + 2) + b"\x0a" + bytes([len(crs)]) + crs))
+
+
 def dsdt(storage=False):
     devices = b""
     for uid in range(len(MPIDRS)):
@@ -108,6 +120,7 @@ def dsdt(storage=False):
     if storage:
         devices += ufs()
         devices += buttons()
+        devices += gpu()
     body = b"\\_SB_" + devices
     return table(b"DSDT", 2, b"\x10" + package_length(len(body)) + body)
 

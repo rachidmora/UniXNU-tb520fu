@@ -1,0 +1,17 @@
+name: Windows GPU driver (compile check)
+on:
+  workflow_dispatch:
+  push:
+    paths: ['board/tb520fu/windows/drivers/gpu/**', '.github/workflows/windows-gpu.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang lld llvm
+      # fetches the WDK from NuGet and compile-checks the keyboard driver too
+      - run: bash board/tb520fu/windows/drivers/tb520pogo/build.sh
+      - run: NO_SIGN=1 bash board/tb520fu/windows/drivers/gpu/build.sh
