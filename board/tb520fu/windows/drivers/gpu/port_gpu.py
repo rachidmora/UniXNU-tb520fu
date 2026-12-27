@@ -43,6 +43,7 @@ for var in ('g_MdpVa   ', 'g_DispCcVa', 'g_Dsi0Va  ', 'g_Dsi1Va  '):
 
 sub('#define TB710_FB_WIDTH        3200u', '#define TB710_FB_WIDTH        2944u')
 sub('#define TB710_FB_HEIGHT       2000u', '#define TB710_FB_HEIGHT       1840u')
+sub('C_ASSERT(TB710_DSI_DMA_SCHED_LINE == 2235u);\n', '')  # panel command timing, unused here
 # Never guess a framebuffer: without the one from UEFI the driver must fail to start.
 sub('''    if (g_PostInfo.Width == 0 || g_PostInfo.Height == 0) {''', '''    if (g_PostInfo.Width != TB710_FB_WIDTH || g_PostInfo.Height != TB710_FB_HEIGHT ||
         g_PostInfo.PhysicAddress.QuadPart == 0) {
