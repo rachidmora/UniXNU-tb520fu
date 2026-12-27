@@ -1,8 +1,8 @@
-name: Windows Vulkan driver
+name: Windows user-mode GPU drivers
 on:
   workflow_dispatch:
   push:
-    paths: ['board/tb520fu/windows/drivers/gpu/build-vulkan.sh', '.github/workflows/windows-vulkan.yml']
+    paths: ['board/tb520fu/windows/drivers/gpu/build-vulkan.sh', 'board/tb520fu/windows/drivers/gpu/build-d3d11.sh', '.github/workflows/windows-vulkan.yml']
 permissions:
   contents: read
 env:
@@ -20,8 +20,9 @@ jobs:
           pip3 install --break-system-packages 'meson>=1.5.0'
           curl -fsSL "https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/$LLVM_MINGW.tar.xz" | tar -xJ -C /tmp
           echo "/tmp/$LLVM_MINGW/bin" >> "$GITHUB_PATH"
-      - run: bash board/tb520fu/windows/drivers/gpu/build-vulkan.sh "$RUNNER_TEMP/vulkan"
+      - run: bash board/tb520fu/windows/drivers/gpu/build-vulkan.sh "$RUNNER_TEMP/umd"
+      - run: bash board/tb520fu/windows/drivers/gpu/build-d3d11.sh "$RUNNER_TEMP/umd"
       - uses: actions/upload-artifact@v4
         with:
-          name: tb520fu-vulkan
-          path: ${{ runner.temp }}/vulkan
+          name: tb520fu-umd
+          path: ${{ runner.temp }}/umd

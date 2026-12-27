@@ -9,12 +9,16 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK=${WORK:-$HOME/tb/win/drv}; KEYDIR=${KEYDIR:-$HOME/tb/win/testkey}; FW=${FW:-$HOME/tb/win/fw}
 OUT=${OUT:-$HOME/tb/win/tb520gpu}; GC="$WORK/generate-cat-file"
+# UMD= folder with the user-mode drivers from GitHub (artifact tb520fu-umd); without it only the kernel driver is packaged
+UMD=${UMD:-}; UMDFILES=()
+[ -z "$UMD" ] || UMDFILES=(adreno740_d3d11umd.dll vulkan_freedreno.dll freedreno_icd.aarch64.json)
 COMMIT=8fa14c359f61d23d89373e99fcbf7c0a1309e008
 [ -f "$WORK/wdk/.ready" ] && [ -f "$WORK/vfs.json" ] && [ -d "$WORK/src/.git" ] || { echo "run ../tb520pogo/build.sh first" >&2; exit 1; }
 git -C "$WORK/src" checkout -qf "$COMMIT" -- drivers/tb710gpu
 umask 022
 T=$(mktemp -d "$WORK/gpu.XXXXXX")
-python3 -I "$HERE/port_gpu.py" "$WORK/src/drivers/tb710gpu" "$T/s"
+for n in "${UMDFILES[@]}"; do [ -f "$UMD/$n" ] || { echo "$UMD/$n is missing" >&2; exit 1; }; done
+WITH_UMD=${UMD:+1} python3 -I "$HERE/port_gpu.py" "$WORK/src/drivers/tb710gpu" "$T/s"
 
 inc() { find "$WORK/wdk" -type d -ipath "*/include/$1" -print; }
 INC=(); for d in '10.0.*/km/crt' '10.0.*/km' '10.0.*/shared'; do
@@ -39,6 +43,7 @@ if [ "${NO_SIGN:-}" = 1 ]; then rm -rf "$T"; echo "compiled and linked"; exit 0;
 
 mkdir -p "$T/pkg/drv" "$T/pkg/fw"
 cp "$T/Adreno750.sys" "$T/s/Adreno750.inf" "$T/pkg/drv/"
+for n in "${UMDFILES[@]}"; do cp "$UMD/$n" "$T/pkg/drv/"; done
 for n in gen70900_sqe.fw gmu_gen70900.bin gen70900_zap.mbn; do
   # the zap file is signed per device: take the tablet's own one first
   f=$(find "$FW" -path "*tb520fu*" \( -name "$n" -o -name "$n.zst" -o -name "$n.xz" \) -print -quit)
@@ -49,7 +54,7 @@ for n in gen70900_sqe.fw gmu_gen70900.bin gen70900_zap.mbn; do
 done
 sign() { osslsigncode sign -h sha256 -certs "$KEYDIR/cert.pem" -key "$KEYDIR/key.pem" -in "$1" -out "$2" >/dev/null; }
 sign "$T/pkg/drv/Adreno750.sys" "$T/signed.sys"; mv "$T/signed.sys" "$T/pkg/drv/Adreno750.sys"
-(cd "$T/pkg/drv" && "$GC/gencat.sh" -T "$(date -u +%y%m%d%H%M%SZ)" -O _v100_ARM64_24H2 -A 2:10.0 -h 'ACPI\TB710GPU' -o "$T/unsigned.cat" Adreno750.sys Adreno750.inf)
+(cd "$T/pkg/drv" && "$GC/gencat.sh" -T "$(date -u +%y%m%d%H%M%SZ)" -O _v100_ARM64_24H2 -A 2:10.0 -h 'ACPI\TB710GPU' -o "$T/unsigned.cat" Adreno750.sys Adreno750.inf "${UMDFILES[@]}")
 sign "$T/unsigned.cat" "$T/pkg/drv/Adreno750.cat"
 openssl x509 -in "$KEYDIR/cert.pem" -outform DER -out "$T/pkg/tb520.cer"
 for f in INSTALL-GPU.cmd install-gpu.ps1; do sed 's/\r$//; s/$/\r/' "$HERE/$f" | sed "s/@BUILT@/$(date -u +%Y-%m-%dT%H:%M:%S)/" > "$T/pkg/$f"; done

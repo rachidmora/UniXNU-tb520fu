@@ -3,7 +3,7 @@
 TB710FU's panel hardware is taken out. The picture is copied into the framebuffer UEFI left (2944x1840), 60 Hz, no
 mode set, no brightness. Also writes an INF without user-mode drivers (they are not built yet).
 usage: port_gpu.py SOURCE_DIR OUT_DIR"""
-import re, shutil, sys
+import os, re, shutil, sys
 from pathlib import Path
 
 source, out = Path(sys.argv[1]), Path(sys.argv[2])
@@ -60,7 +60,16 @@ sub('    g_TargetHz = 120;\n', '    g_TargetHz = 60;\n')
 sub('    g_HwPanelHz = 120u;\n    Sy7758InitHardware();', '    g_HwPanelHz = 60u;\n    Sy7758InitHardware();')
 disp.write_text(text, encoding='utf-8')
 
+ddi = out / 'src' / 'ddi.c'
+d = ddi.read_text(encoding='utf-8')
+d, n = re.subn(r'(static VOID TgMigrateLegacyUmdRegistry\(PDEVICE_OBJECT Pdo\)\r?\n\{\r?\n)',
+               r'\1    if (Pdo != NULL) {\n        return;  /* TB520FU: would name user-mode drivers we may not ship */\n    }\n', d)
+assert n == 1, 'ddi.c migration function not found'
+ddi.write_text(d, encoding='utf-8')
+
 inf = (out / 'Adreno750.inf').read_text(encoding='utf-8').replace('\r\n', '\n')
+# WITH_UMD=1: keep the D3D11 and Vulkan user-mode drivers (ARM64 only; no D3D12, OpenGL or 32-bit yet)
+with_umd = os.environ.get('WITH_UMD') == '1'
 drop = re.compile(r'(\.dll|\.json|UserModeDriver|InstalledDisplayDrivers|OpenGL|Khronos|Adreno750_Umd|\[SourceDisksFiles\]x)')
 lines, skip = [], False
 for line in inf.split('\n'):
@@ -71,4 +80,20 @@ for line in inf.split('\n'):
     if skip or (drop.search(line) and not line.startswith('[')):
         continue
     lines.append(line.replace('TB710FU-WOA', 'TB520FU port').replace('A750.TB710FU.2026', 'A750.TB520FU'))
-(out / 'Adreno750.inf').write_text('\r\n'.join(lines), encoding='utf-8')
+res = '\r\n'.join(lines)
+if with_umd:
+    def inf_sub(old, new):
+        global res
+        assert res.count(old) == 1, ('INF anchor', old)
+        res = res.replace(old, new)
+    res, n = re.subn(r'DriverVer=[^\r\n]*', 'DriverVer=12/27/2026,1.0.28.0', res)
+    assert n == 1
+    inf_sub('Adreno750.sys=1', 'Adreno750.sys=1\r\nadreno740_d3d11umd.dll=1\r\nvulkan_freedreno.dll=1\r\nfreedreno_icd.aarch64.json=1')
+    inf_sub('CopyFiles=Adreno750_Kmd', 'CopyFiles=Adreno750_Kmd,Adreno750_Umd')
+    inf_sub('Adreno750_Kmd=12', 'Adreno750_Kmd=12\r\nAdreno750_Umd=11')
+    inf_sub('[Manufacturer]', '[Adreno750_Umd]\r\nadreno740_d3d11umd.dll\r\nvulkan_freedreno.dll\r\nfreedreno_icd.aarch64.json\r\n\r\n[Manufacturer]')
+    inf_sub('[Adreno750_AddReg]', '[Adreno750_AddReg]\r\n'
+            'HKR,,InstalledDisplayDrivers,0x00010000,"adreno740_d3d11umd"\r\n'
+            'HKR,,UserModeDriverName,0x00010000,"<>","adreno740_d3d11umd.dll","adreno740_d3d11umd.dll","<>"\r\n'
+            'HKLM,"SOFTWARE\\Khronos\\Vulkan\\Drivers","%11%\\freedreno_icd.aarch64.json",0x00010001,0')
+(out / 'Adreno750.inf').write_text(res, encoding='utf-8')
