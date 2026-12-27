@@ -27,8 +27,9 @@ mv "$T/work/woa-drivers/wcn7850/out/qcwlan" "$T/pkg/qcwlan"
 clang --target=aarch64-pc-windows-msvc -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector \
   -mno-outline-atomics -mgeneral-regs-only -c "$S/tb710wcn.c" -o "$T/tb710wcn.obj"
 NT=$(find "$WORK/wdk" -type f -iname ntoskrnl.lib -ipath "*arm64*" -print -quit); [ -n "$NT" ]
+HAL=$(find "$WORK/wdk" -type f -iname hal.lib -ipath "*arm64*" -print -quit); [ -n "$HAL" ]
 lld-link /DRIVER:WDM /SUBSYSTEM:NATIVE,10.0 /ENTRY:DriverEntry /NODEFAULTLIB /MACHINE:ARM64 /DYNAMICBASE /TSAWARE:NO /Brepro \
-  /RELEASE /OPT:REF /OPT:ICF /OUT:"$T/pkg/tb710wcn/tb710wcn.sys" "$T/tb710wcn.obj" "$NT"
+  /RELEASE /OPT:REF /OPT:ICF /OUT:"$T/pkg/tb710wcn/tb710wcn.sys" "$T/tb710wcn.obj" "$NT" "$HAL"
 cp "$S/tb710wcn.inf" "$T/pkg/tb710wcn/"
 
 # Power and volume keys: the TB520FU uses the same PMIC pins as the TB710FU (devicetree: PM8550 GPIO6, PMK8550 PON), source unchanged.
@@ -38,7 +39,7 @@ clang --target=aarch64-pc-windows-msvc -std=c11 -O2 -Wall -Wextra -Werror -ffree
   -mno-outline-atomics -mgeneral-regs-only -c "$K/tb710keys.c" -o "$T/tb710keys.obj"
 HC=$(find "$WORK/wdk" -type f -iname hidclass.lib -ipath "*arm64*" -print -quit); [ -n "$HC" ]
 lld-link /DRIVER:WDM /SUBSYSTEM:NATIVE,10.0 /ENTRY:DriverEntry /NODEFAULTLIB /MACHINE:ARM64 /DYNAMICBASE /TSAWARE:NO /Brepro \
-  /RELEASE /OPT:REF /OPT:ICF /OUT:"$T/pkg/keys/tb710keys.sys" "$T/tb710keys.obj" "$NT" "$HC"
+  /RELEASE /OPT:REF /OPT:ICF /OUT:"$T/pkg/keys/tb710keys.sys" "$T/tb710keys.obj" "$NT" "$HC" "$HAL"
 cp "$K/tb710keys.inf" "$T/pkg/keys/"
 python3 -I - "$K/install_keys.ps1" "$T/pkg/keys/install_keys.ps1" <<'PY'
 import sys
@@ -53,7 +54,7 @@ open(sys.argv[2], 'wb').write(data.replace(cert, b"-NotBefore ([datetime]'2024-0
 PY
 
 CFLAGS="--target=aarch64-pc-windows-msvc -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -fno-exceptions -mno-outline-atomics -mgeneral-regs-only"
-link() { lld-link /DRIVER:WDM /SUBSYSTEM:NATIVE,10.0 /ENTRY:DriverEntry /NODEFAULTLIB /MACHINE:ARM64 /DYNAMICBASE /TSAWARE:NO /Brepro /RELEASE /OPT:REF /OPT:ICF /OUT:"$1" "$2" "$NT"; }
+link() { lld-link /DRIVER:WDM /SUBSYSTEM:NATIVE,10.0 /ENTRY:DriverEntry /NODEFAULTLIB /MACHINE:ARM64 /DYNAMICBASE /TSAWARE:NO /Brepro /RELEASE /OPT:REF /OPT:ICF /OUT:"$1" "$2" "$NT" "$HAL"; }
 
 # Screen brightness: its own double-click installer, because it sits under the monitor device.
 B="$WORK/src/drivers/tb710bl"; mkdir -p "$T/pkg/bl"
