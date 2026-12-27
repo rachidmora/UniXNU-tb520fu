@@ -6,6 +6,7 @@
 # Origin-Commit: 888f5d78babff752b6a38f1cb5de60b34328004a
 # Usage: build-vulkan.sh OUTDIR
 set -euo pipefail
+HERE=$(dirname "$(readlink -f "$0")")
 OUT=$(mkdir -p "$1" && cd "$1" && pwd)
 MESA27_COMMIT=3b45ed48e81f5237e66199add1d4aaa25150e270
 fetch() { # url commit dir
@@ -141,4 +142,11 @@ ninja -C build-turnip27-arm64x -j"$(nproc)" \
 
 cp build-turnip27-arm64x/src/freedreno/vulkan/vulkan_freedreno.dll "$OUT/"
 cp "$WOA/drivers/tb710gpu/freedreno_icd.aarch64.json" "$OUT/"
+cp "$HERE/INSTALL-VULKAN.cmd" "$HERE/install-vulkan.ps1" "$OUT/"
+# the file must be ARM64X (also loads in x64 games) and export the Vulkan loader entry points
+llvm-readobj --coff-load-config "$OUT/vulkan_freedreno.dll" | grep -q -e CHPEMetadataPointer -e DynamicValueRelocTable
+llvm-readobj --coff-exports "$OUT/vulkan_freedreno.dll" | grep -E 'Name: vk'
+llvm-readobj --coff-exports "$OUT/vulkan_freedreno.dll" | grep -q 'Name: vk_icdGetInstanceProcAddr'
+llvm-readobj --coff-imports "$OUT/vulkan_freedreno.dll" | grep -E '^ +Name:'
+sha256sum "$OUT"/*
 ls -l "$OUT"
