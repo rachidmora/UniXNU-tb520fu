@@ -196,3 +196,9 @@ Checked here: the C code compiles against stub headers, the bridge driver compil
 - Brightness: `tb710bl` ported by `wifi/port_bl.py` to two KTZ8866 on GPIO56/57 and GPIO60/61. Separate installer, `INSTALL-BRIGHTNESS.cmd`. If Windows stops starting properly after it: delete `Windows/System32/drivers/tb710bl.sys` from Linux.
 - Checked: both sources compile with clang; the script patches apply to the upstream files.
 - GPU: not started. `Adreno750.sys` programs the TB710FU panel and needs source-only user-mode drivers built first.
+
+## 2026-12-27 07:56: GPU first stage compiles (not run)
+- `windows/drivers/gpu`: `tb710gpu` with the TB710FU panel access removed. Compiled and linked on GitHub (run 52077934797, 235520 bytes).
+- GPU0 added to the Windows DSDT. Zap region 0x9B09A000 is inside the UEFI's `PIL_Reserved`.
+- Not done: user-mode drivers (no game acceleration), brightness through this driver, any test on the tablet.
+- Order: Wi-Fi and keys first; GPU only after that works, built with `gpu/build.sh` on the VPS.
