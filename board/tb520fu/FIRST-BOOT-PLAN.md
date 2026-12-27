@@ -215,3 +215,9 @@ Checked here: the C code compiles against stub headers, the bridge driver compil
   .off (Windows boot afterwards not yet confirmed).
 - Next package: D3D11 + Vulkan user-mode drivers (GitHub run 52129772033, artifact tb520fu-umd, compiled only, untested),
   no registry rewriting by the kernel driver, and install-gpu.ps1 disables the GPU and shuts down unless confirmed.
+
+## 2026-12-27 16:16: GPU, brightness and Night light work (owner's report)
+- GPU package 1.0.28 (09a598c, D3D11 + Vulkan user-mode drivers): screen correct, survives shut down and boot, Task Manager
+  shows Qualcomm Adreno 750, DirectX 11 (FL 11.1), temperature. Night light works.
+- Package 1.0.29 (4ae278d, KTZ8866 backlight in the GPU driver): owner reports all working, including brightness.
+- Not tested: a 3D load, a game, Vulkan programs, long-run stability.
