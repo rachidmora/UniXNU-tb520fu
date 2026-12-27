@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Ports TB710FU-WOA's tb710gpu (AGPL-3.0) to the Lenovo TB520FU, first stage: the GPU core is kept, every access to the
-TB710FU's panel hardware is taken out. The picture is copied into the framebuffer UEFI left (2944x1840), 60 Hz, no
-mode set, no brightness. Also writes an INF without user-mode drivers (they are not built yet).
+TB710FU's panel hardware is taken out and the backlight code is changed for this tablet's chips. The picture is copied into the framebuffer UEFI left (2944x1840), 60 Hz, no
+mode set. Also writes an INF without user-mode drivers (they are not built yet).
 usage: port_gpu.py SOURCE_DIR OUT_DIR"""
 import os, re, shutil, sys
 from pathlib import Path
@@ -30,12 +30,51 @@ def leave_early(name, statement):
 
 leave_early('DispSetupMdssSmmuBypass', 'return FALSE;')
 leave_early('DispHwSetRefreshHz', 'return (Hz == 60u);')
-leave_early('DispHwSetDbv', 'return TRUE;')
 leave_early('DispHwPanelSleep', 'return;')
 leave_early('DispHwPanelWake', 'return;')
-leave_early('Sy7758InitHardware', 'return;')
 leave_early('DispTryZeroCopyDirectScanout', 'return FALSE;')
 leave_early('DispTryImmediateDirectFlip', 'return FALSE;')
+
+# Backlight: two KTZ8866 at 0x11 (i2c6 = GPIO56/57, i2c7 = GPIO60/61) instead of two SY7758. Registers as in Linux
+# ktz8866.c: 0x04 brightness bits 0..2, 0x05 bits 3..10, 0x08 enable. Only the two brightness registers are written
+# (same method as ../wifi/port_bl.py).
+def sub_n(old, new, count):
+    global text
+    assert text.count(old) == count, ('disp.c changed', old, text.count(old))
+    text = text.replace(old, new)
+
+sub('#define TLMM_GPIO40_PHYS      0x0F128000ULL', '#define TLMM_GPIO60_PHYS      0x0F13C000ULL')
+sub('#define TLMM_GPIO41_PHYS      0x0F129000ULL', '#define TLMM_GPIO61_PHYS      0x0F13D000ULL')
+sub_n('TLMM_GPIO40_PHYS);', 'TLMM_GPIO60_PHYS);', 2)
+sub_n('TLMM_GPIO41_PHYS);', 'TLMM_GPIO61_PHYS);', 2)
+sub_n('"FOLLOWER(GPIO40/41)"', '"FOLLOWER(GPIO60/61)"', 2)
+sub('#define SY7758_I2C_ADDR       0x2Eu', '#define SY7758_I2C_ADDR       0x11u  /* KTZ8866 */')
+sub('#define SY7758_REG_BRT_L      0x10u', '#define SY7758_REG_BRT_L      0x04u')
+sub('#define SY7758_REG_BRT_H      0x11u', '#define SY7758_REG_BRT_H      0x05u')
+sub('#define SY7758_MIN_ACTIVE_HW  40u', '#define SY7758_MIN_ACTIVE_HW  20u')
+sub('#define SY7758_MAX_HW         4080u', '#define SY7758_MAX_HW         2047u')
+sub_re(r'^static BOOLEAN Sy7758ProbeOne\([^)]*\)\n\{\n.*?^\}\n', '''static BOOLEAN Sy7758ProbeOne(SY_GPIO_I2C_BUS *bus, PCSTR tag, PULONG outHwBrt)
+{
+    UCHAR en = 0u, brtL = 0u, brtH = 0u;
+    SyI2cRecoverBus(bus);
+    if (!SyI2cReadReg(bus, SY7758_I2C_ADDR, 0x08u, &en) ||
+        !SyI2cReadReg(bus, SY7758_I2C_ADDR, SY7758_REG_BRT_L, &brtL) ||
+        !SyI2cReadReg(bus, SY7758_I2C_ADDR, SY7758_REG_BRT_H, &brtH)) {
+        LogPrint("disp: KTZ8866 %s does not answer\\n", tag);
+        return FALSE;
+    }
+    ULONG hwBrt = ((ULONG)brtH << 3) | ((ULONG)brtL & 7u);
+    if (outHwBrt) *outHwBrt = hwBrt;
+    LogPrint("disp: KTZ8866 %s enable=0x%02x brt=%u\\n", tag, (ULONG)en, hwBrt);
+    return en != 0x00u && en != 0xFFu;  /* 0x00/0xFF here is a stuck line, not a lit backlight */
+}
+''')
+sub('''    UCHAR lo = (UCHAR)(hwBrt & 0xFFu);
+    UCHAR hi = (UCHAR)((hwBrt >> 8) & 0x0Fu);''', '''    UCHAR lo = (UCHAR)(hwBrt & 7u);
+    UCHAR hi = (UCHAR)((hwBrt >> 3) & 0xFFu);''')
+# register 0x01 is the SY7758's on/off switch and means something else on the KTZ8866: never write it
+text, n = re.subn(r'\(void\)SyI2cWriteReg\(&g_SyBus(Master|Follower),\s*SY7758_I2C_ADDR, SY7758_REG_DEV_CTL, 0x8[45]u\);', ';', text)
+assert n == 6, ('disp.c changed: DEV_CTL writes', n)
 
 # Display registers are never mapped: every later use in the source checks these pointers first.
 for var in ('g_MdpVa   ', 'g_DispCcVa', 'g_Dsi0Va  ', 'g_Dsi1Va  '):
@@ -86,7 +125,7 @@ if with_umd:
         global res
         assert res.count(old) == 1, ('INF anchor', old)
         res = res.replace(old, new)
-    res, n = re.subn(r'DriverVer=[^\r\n]*', 'DriverVer=12/27/2026,1.0.28.0', res)
+    res, n = re.subn(r'DriverVer=[^\r\n]*', 'DriverVer=12/27/2026,1.0.29.0', res)
     assert n == 1
     inf_sub('Adreno750.sys=1', 'Adreno750.sys=1\r\nadreno740_d3d11umd.dll=1\r\nvulkan_freedreno.dll=1\r\nfreedreno_icd.aarch64.json=1')
     inf_sub('CopyFiles=Adreno750_Kmd', 'CopyFiles=Adreno750_Kmd,Adreno750_Umd')
