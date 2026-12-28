@@ -117,12 +117,35 @@ ShowFirmwareVolumes (VOID)
   gBS->FreePool (Handles);
 }
 
+// Keeps the result on screen until a key is pressed, at most two minutes.
+STATIC VOID
+WaitForReader (VOID)
+{
+  EFI_EVENT Events[2];
+  UINTN Which;
+
+  Print (L"ADSP: take a photo now, then press a volume key (or wait 2 minutes)\n");
+  if (gST->ConIn == NULL || EFI_ERROR (gBS->CreateEvent (EVT_TIMER, TPL_APPLICATION, NULL, NULL, &Events[1]))) {
+    gBS->Stall (30000000);
+    return;
+  }
+  gBS->Stall (2000000);
+  gST->ConIn->Reset (gST->ConIn, FALSE);  // drop keys pressed earlier
+  Events[0] = gST->ConIn->WaitForKey;
+  gBS->SetTimer (Events[1], TimerRelative, 1200000000ULL);
+  gBS->WaitForEvent (2, Events, &Which);
+  gBS->CloseEvent (Events[1]);
+}
+
 STATIC VOID
 StartAdsp (VOID)
 {
   PAD_PIL_PROTOCOL *Pil = NULL;
   EFI_STATUS Status;
 
+  if (gST->ConOut != NULL) {
+    gST->ConOut->ClearScreen (gST->ConOut);
+  }
   ShowFirmwareVolumes ();
   Status = gBS->LocateProtocol (&mPilGuid, NULL, (VOID **)&Pil);
   if (EFI_ERROR (Status) || Pil == NULL || Pil->ProcessPilImageExt == NULL) {
@@ -135,7 +158,7 @@ StartAdsp (VOID)
     Print (L"ADSP: start returned %r\n", Status);
   }
   DEBUG ((DEBUG_ERROR, "PadAdspDxe: ADSP start returned %r\n", Status));
-  gBS->Stall (15000000);  // long enough to read or photograph the result
+  WaitForReader ();
 }
 
 STATIC EFI_STATUS EFIAPI
