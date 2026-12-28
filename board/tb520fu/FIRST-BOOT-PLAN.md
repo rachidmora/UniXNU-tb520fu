@@ -233,3 +233,7 @@ Checked here: the C code compiles against stub headers, the bridge driver compil
 - sda19's type changed to Linux data: the crash is gone; Android then showed `init_user0_failed` (old data after the userdata shrink,
   factory reset needed, result not reported). Windows has not been started with the new type.
 - The ADSP table (`uefipil.cfg`) searches by the same type: `windows-adsp` now names `modem_b` instead. Not built, not run.
+
+## 2026-12-28 14:36: battery package prepared (compiles here, not linked, not run)
+`windows/drivers/battery/build.sh`: TB710FU-WOA `tb710batt` with the charging-current write and the IOCTL property writes off.
+To be installed only after the `windows-adsp` image shows the ADSP started.
