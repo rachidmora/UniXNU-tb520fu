@@ -237,3 +237,9 @@ Checked here: the C code compiles against stub headers, the bridge driver compil
 ## 2026-12-28 14:36: battery package prepared (compiles here, not linked, not run)
 `windows/drivers/battery/build.sh`: TB710FU-WOA `tb710batt` with the charging-current write and the IOCTL property writes off.
 To be installed only after the `windows-adsp` image shows the ADSP started.
+
+## 2026-12-28 21:39: Bluetooth works in Windows (owner's report)
+- Windows hung at boot while sda19 had the Linux type (both the Wi-Fi and the ADSP image). With the basic-data type back
+  (`tb520-switch windows` on the tablet) it starts again. So Android and Windows need the type switched between them.
+- Bluetooth driver 1.0.0.11 (`wifi/port_bt.py`) installed and working.
+- ADSP image: the start code ran; PIL reported `full_adsp_dtb Failed to get MDT size`. `modem_b` has `image/adsp_dtb.mdt`.
