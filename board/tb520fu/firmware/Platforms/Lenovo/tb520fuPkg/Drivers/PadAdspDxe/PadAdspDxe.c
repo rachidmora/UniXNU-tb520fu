@@ -13,6 +13,8 @@
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
 #include <Protocol/LoadedImage.h>
+#include <Protocol/PartitionInfo.h>
+#include <Protocol/SimpleFileSystem.h>
 
 typedef struct {
   UINT64 Revision;
@@ -58,12 +60,70 @@ IsWindowsBootManager (EFI_HANDLE Handle)
   return FALSE;
 }
 
+// Opens every storage volume (PILDxe needs a mounted one) and shows what it can read on the firmware partitions.
+STATIC VOID
+ShowFirmwareVolumes (VOID)
+{
+  STATIC CONST CHAR16 *Files[] = { L"\\image\\adsp_dtb.mdt", L"\\image\\adsp.mdt" };
+  EFI_HANDLE *Handles = NULL;
+  UINTN Count = 0;
+  UINTN Index;
+  UINTN File;
+  UINTN Found = 0;
+
+  if (!EFI_ERROR (gBS->LocateHandleBuffer (AllHandles, NULL, NULL, &Count, &Handles))) {
+    for (Index = 0; Index < Count; Index++) {
+      gBS->ConnectController (Handles[Index], NULL, NULL, TRUE);
+    }
+    gBS->FreePool (Handles);
+  }
+  Handles = NULL;
+  if (EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiPartitionInfoProtocolGuid, NULL, &Count, &Handles))) {
+    Print (L"ADSP: no partitions visible\n");
+    return;
+  }
+  for (Index = 0; Index < Count; Index++) {
+    EFI_PARTITION_INFO_PROTOCOL *Info;
+    EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *Fs;
+    EFI_FILE_PROTOCOL *Root;
+    EFI_STATUS Status;
+
+    if (EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiPartitionInfoProtocolGuid, (VOID **)&Info)) ||
+        Info->Type != PARTITION_TYPE_GPT ||
+        (StrnCmp (Info->Info.Gpt.PartitionName, L"modem_a", 36) != 0 &&
+         StrnCmp (Info->Info.Gpt.PartitionName, L"modem_b", 36) != 0)) {
+      continue;
+    }
+    Found++;
+    Status = gBS->HandleProtocol (Handles[Index], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs);
+    if (!EFI_ERROR (Status)) {
+      Status = Fs->OpenVolume (Fs, &Root);
+    }
+    Print (L"ADSP: %.36s volume %r\n", Info->Info.Gpt.PartitionName, Status);
+    if (EFI_ERROR (Status)) {
+      continue;
+    }
+    for (File = 0; File < sizeof (Files) / sizeof (Files[0]); File++) {
+      EFI_FILE_PROTOCOL *Handle;
+      Status = Root->Open (Root, &Handle, (CHAR16 *)Files[File], EFI_FILE_MODE_READ, 0);
+      Print (L"ADSP:   %s %r\n", Files[File], Status);
+      if (!EFI_ERROR (Status)) {
+        Handle->Close (Handle);
+      }
+    }
+    Root->Close (Root);
+  }
+  Print (L"ADSP: modem partitions found: %d\n", (UINT32)Found);
+  gBS->FreePool (Handles);
+}
+
 STATIC VOID
 StartAdsp (VOID)
 {
   PAD_PIL_PROTOCOL *Pil = NULL;
   EFI_STATUS Status;
 
+  ShowFirmwareVolumes ();
   Status = gBS->LocateProtocol (&mPilGuid, NULL, (VOID **)&Pil);
   if (EFI_ERROR (Status) || Pil == NULL || Pil->ProcessPilImageExt == NULL) {
     Print (L"ADSP: no PIL protocol (%r)\n", Status);
@@ -75,7 +135,7 @@ StartAdsp (VOID)
     Print (L"ADSP: start returned %r\n", Status);
   }
   DEBUG ((DEBUG_ERROR, "PadAdspDxe: ADSP start returned %r\n", Status));
-  gBS->Stall (8000000);  // long enough to read or photograph the result
+  gBS->Stall (15000000);  // long enough to read or photograph the result
 }
 
 STATIC EFI_STATUS EFIAPI

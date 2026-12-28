@@ -24,6 +24,8 @@
 
 [Protocols]
   gEfiLoadedImageProtocolGuid
+  gEfiPartitionInfoProtocolGuid
+  gEfiSimpleFileSystemProtocolGuid
 
 [Depex]
   TRUE

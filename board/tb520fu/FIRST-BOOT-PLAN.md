@@ -243,3 +243,7 @@ To be installed only after the `windows-adsp` image shows the ADSP started.
   (`tb520-switch windows` on the tablet) it starts again. So Android and Windows need the type switched between them.
 - Bluetooth driver 1.0.0.11 (`wifi/port_bt.py`) installed and working.
 - ADSP image: the start code ran; PIL reported `full_adsp_dtb Failed to get MDT size`. `modem_b` has `image/adsp_dtb.mdt`.
+
+## 2026-12-28 21:45: ADSP table confirmed on the VPS; diagnostics added (not built)
+Both sections name `modem_b`, ImagePath `\image\adsp(_dtb)`; `modem_b` has the files. PadAdspDxe now connects all storage
+before the start and prints whether it can open them (15 s pause).
