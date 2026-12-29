@@ -293,9 +293,18 @@ index 0f4c2a4..7aa981a 100644
    bool pooled;
    const UfsSlot slot = hostSlotTake (&pooled);
 diff --git a/RootLayout.h b/RootLayout.h
-index 235b05b..7e736f1 100644
+index 235b05b..7386a21 100644
 --- a/RootLayout.h
 +++ b/RootLayout.h
+@@ -51,7 +51,7 @@ static uint32_t rootCrc32 (const uint8_t *data, size_t bytes, bool header = fals
+   return ~crc;
+ }
+ 
+-static bool rootEntryUsed (const uint8_t *entry)
++__attribute__((unused)) static bool rootEntryUsed (const uint8_t *entry)
+ {
+   uint8_t used = 0;
+   for (unsigned i = 0; i < 16; ++i) used |= entry[i];
 @@ -62,8 +62,16 @@ static bool rootEntryUsed (const uint8_t *entry)
  // manifest at its first block. Read-only. Returns false only if the GPT itself is unusable.
  static bool findRootLayout (RootLayout *layout, const char **why)
