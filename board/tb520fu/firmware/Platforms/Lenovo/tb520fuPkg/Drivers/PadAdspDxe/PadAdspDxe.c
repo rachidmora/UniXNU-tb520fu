@@ -61,6 +61,13 @@ IsWindowsBootManager (EFI_HANDLE Handle)
   return FALSE;
 }
 
+// Nothing is written on these partitions, so there is nothing to flush; the locked unit would refuse the command.
+STATIC EFI_STATUS EFIAPI
+NoFlush (IN EFI_BLOCK_IO_PROTOCOL *This)
+{
+  return EFI_SUCCESS;
+}
+
 // Opens every storage volume (PILDxe needs a mounted one) and shows what it can read on the firmware partitions.
 STATIC VOID
 ShowFirmwareVolumes (VOID)
@@ -96,11 +103,12 @@ ShowFirmwareVolumes (VOID)
       continue;
     }
     Found++;
-    // The UFS lock makes this unit refuse writes, and the FAT driver flushes while it opens a volume (Device Error).
-    // Mount it again as read-only: then nothing is written or flushed. PIL reads through the same mount.
+    // The UFS lock makes this unit refuse writes and cache flushes, and the FAT driver flushes whenever it opens or
+    // closes something (Device Error). Mount the partition again as read-only, with a flush that does nothing.
     {
       EFI_BLOCK_IO_PROTOCOL *Block;
-      if (!EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiBlockIoProtocolGuid, (VOID **)&Block)) && !Block->Media->ReadOnly) {
+      if (!EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiBlockIoProtocolGuid, (VOID **)&Block)) && (Block->FlushBlocks != NoFlush)) {
+        Block->FlushBlocks = NoFlush;
         Block->Media->ReadOnly = TRUE;
         gBS->DisconnectController (Handles[Index], NULL, NULL);
         gBS->ConnectController (Handles[Index], NULL, NULL, TRUE);
@@ -110,7 +118,7 @@ ShowFirmwareVolumes (VOID)
     if (!EFI_ERROR (Status)) {
       Status = Fs->OpenVolume (Fs, &Root);
     }
-    Print (L"ADSP: %.36s volume %r\n", Info->Info.Gpt.PartitionName, Status);
+    Print (L"ADSP: %.36s v2 volume %r\n", Info->Info.Gpt.PartitionName, Status);
     if (EFI_ERROR (Status)) {
       continue;
     }
