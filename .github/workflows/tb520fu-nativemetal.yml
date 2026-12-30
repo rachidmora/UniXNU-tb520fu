@@ -1,0 +1,54 @@
+name: TB520FU graphics plugin (NativeMetal)
+# Builds only the open-source NativeMetal bundle. Public repository: no IPSW, no Apple or vendor files.
+on:
+  workflow_dispatch:
+  push:
+    branches: [tb520fu-board-profile]
+    paths: ['.github/workflows/tb520fu-nativemetal.yml']
+concurrency:
+  group: tb520fu-nativemetal
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  FRAMEWORK_REF: 3de9aa3c3f7d85db5a03e8f38a7c7552c939a116
+jobs:
+  plugin:
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - name: Sources
+        run: |
+          git clone -q https://github.com/nfe613920-cmyk/UniXNU-TB520FU framework
+          git -C framework fetch -q origin "$FRAMEWORK_REF"
+          git -C framework checkout -q "$FRAMEWORK_REF"
+          git -C framework submodule update -q --init --recursive
+      - name: Xcode and tools
+        run: |
+          [ -d /Applications/Xcode_26.6.app ] && echo "DEVELOPER_DIR=/Applications/Xcode_26.6.app/Contents/Developer" >> "$GITHUB_ENV"
+          brew install -q llvm lld cmake ninja bison pkgconf rustup zstd openssl@3 glslang
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+      - name: Rust
+        working-directory: framework
+        run: |
+          export PATH="$HOME/.cargo/bin:$(brew --prefix rustup)/bin:$PATH"
+          ch=$(python3 -c 'import tomllib,pathlib;p=pathlib.Path("drivers/NativeMetal/rust-toolchain.toml");print(tomllib.loads(p.read_text()).get("toolchain",{}).get("channel","stable") if p.exists() else "stable")')
+          rustup toolchain install "$ch" --profile minimal --component rust-src
+          rustup default "$ch"
+          echo "$(brew --prefix rustup)/bin" >> "$GITHUB_PATH"
+      - name: Build the plugin
+        working-directory: framework
+        run: |
+          set -o pipefail
+          python3 scripts/build-native-metal-plugin.py --target macos27 --pagesize 16384 \
+            --out build/native-metal-plugin-macos27/NativeAdrenoMetal.bundle 2>&1 | tee ../plugin.log
+          tar -C build/native-metal-plugin-macos27 -czf ../nativemetal-plugin.tar.gz .
+          ls -l ../nativemetal-plugin.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nativemetal-plugin
+          path: |
+            plugin.log
+            nativemetal-plugin.tar.gz
