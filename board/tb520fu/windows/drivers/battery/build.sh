@@ -13,7 +13,7 @@ T=$(mktemp -d "$WORK/batt.XXXXXX"); S="$WORK/src/drivers/tb710batt"
 trap 'rm -rf "$T"; rm -f "$S/tb520batt.c"' EXIT
 python3 -I "$HERE/port_batt.py" "$S/tb710batt.c" "$S/tb520batt.c"
 lib() { find "$WORK/wdk" -type f -iname "$1" -ipath "*arm64*" -print -quit; }
-LIBS=(); for l in ntoskrnl.lib hal.lib battc.lib wdmsec.lib; do
+LIBS=(); for l in ntoskrnl.lib hal.lib battc.lib wdmsec.lib bufferoverflowfastfailk.lib; do
   x=$(lib $l); [ -n "$x" ] || { echo "$l not found in $WORK/wdk" >&2; exit 1; }; LIBS+=("$x")
 done
 clang --target=aarch64-pc-windows-msvc -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -fno-exceptions \
