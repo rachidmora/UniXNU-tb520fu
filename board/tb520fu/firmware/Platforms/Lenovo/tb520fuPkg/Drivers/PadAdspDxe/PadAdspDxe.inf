@@ -24,6 +24,7 @@
 
 [Protocols]
   gEfiLoadedImageProtocolGuid
+  gEfiBlockIoProtocolGuid
   gEfiPartitionInfoProtocolGuid
   gEfiSimpleFileSystemProtocolGuid
 

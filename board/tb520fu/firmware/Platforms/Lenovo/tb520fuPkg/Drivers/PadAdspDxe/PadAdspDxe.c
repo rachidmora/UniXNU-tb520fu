@@ -12,6 +12,7 @@
 #include <Library/DevicePathLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
+#include <Protocol/BlockIo.h>
 #include <Protocol/LoadedImage.h>
 #include <Protocol/PartitionInfo.h>
 #include <Protocol/SimpleFileSystem.h>
@@ -95,6 +96,16 @@ ShowFirmwareVolumes (VOID)
       continue;
     }
     Found++;
+    // The UFS lock makes this unit refuse writes, and the FAT driver flushes while it opens a volume (Device Error).
+    // Mount it again as read-only: then nothing is written or flushed. PIL reads through the same mount.
+    {
+      EFI_BLOCK_IO_PROTOCOL *Block;
+      if (!EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiBlockIoProtocolGuid, (VOID **)&Block)) && !Block->Media->ReadOnly) {
+        Block->Media->ReadOnly = TRUE;
+        gBS->DisconnectController (Handles[Index], NULL, NULL);
+        gBS->ConnectController (Handles[Index], NULL, NULL, TRUE);
+      }
+    }
     Status = gBS->HandleProtocol (Handles[Index], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs);
     if (!EFI_ERROR (Status)) {
       Status = Fs->OpenVolume (Fs, &Root);
