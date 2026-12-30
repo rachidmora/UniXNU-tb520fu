@@ -156,6 +156,8 @@ StartAdsp (VOID)
     Status = Pil->ProcessPilImageExt (L"FULL_ADSP");
     gBS->SetWatchdogTimer (300, 0, 0, NULL);
     Print (L"ADSP: start returned %r\n", Status);
+    // The loader's debug output scrolls the first report away: show it again, below the result.
+    ShowFirmwareVolumes ();
   }
   DEBUG ((DEBUG_ERROR, "PadAdspDxe: ADSP start returned %r\n", Status));
   WaitForReader ();
