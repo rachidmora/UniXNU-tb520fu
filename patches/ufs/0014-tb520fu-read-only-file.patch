@@ -6,7 +6,7 @@ write/flush/RPMB/log/store entry points refuse, and LBAs come from the file map 
 macro the driver is unchanged. tests/ReadOnlyFile.cpp drives the real command path against a model device.
 
 diff --git a/NativeUfs.cpp b/NativeUfs.cpp
-index e9dcbd4..dd35c3e 100644
+index e9dcbd4..d863d35 100644
 --- a/NativeUfs.cpp
 +++ b/NativeUfs.cpp
 @@ -3,6 +3,7 @@
@@ -17,7 +17,30 @@ index e9dcbd4..dd35c3e 100644
  #include <IOKit/storage/IOBlockStorageDevice.h>
  #include <IOKit/storage/IOStorageDeviceCharacteristics.h>
  #include <IOKit/storage/IOStorageProtocolCharacteristics.h>
-@@ -1005,6 +1006,9 @@ static bool hostInterruptMode (void);
+@@ -414,6 +415,22 @@ static void smmuBypassStream (uint16_t stream, OSSharedPtr<IOMemoryMap> &keep, u
+     gRootDiagnostic.result = static_cast<uint32_t> (kIOReturnNotReady);
+     gRootDiagnostic.smr = plan.smr; gRootDiagnostic.s2cr = plan.s2cr;
+     rootDiagnosticFailure (plan.error);
++    // Short lines of their own: the screen cuts long lines, so the panic text loses its numbers.
++    printf ("TB520FU smmu: %s\n", plan.error);
++    printf ("TB520FU smmu: slot=%u smr=%x s2cr=%x\n", plan.slot, plan.smr, plan.s2cr);
++    uint32_t id1 = gRootDiagnostic.smmuId1;
++    unsigned banks = id1 & 255, pages = 1U << (((id1 >> 28) & 7) + 1), shown = 0;
++    printf ("TB520FU smmu: id1=%x banks=%u\n", id1, banks);
++    for (unsigned i = 0; i < 128 && shown < 4; ++i) {
++      uint32_t smr = read32 (smmu, 0x800 + 4 * i);
++      if (!(smr & 0x80000000U) || (((smr ^ stream) & 0xffff) & ~((smr >> 16) & 0x7fff))) continue;
++      uint32_t s2cr = read32 (smmu, 0xc00 + 4 * i), b = s2cr & 255;
++      printf ("TB520FU smmu: match %u smr=%x s2cr=%x\n", i, smr, s2cr);
++      if (!((s2cr >> 16) & 3) && b < banks)
++        printf ("TB520FU smmu: bank %u cbar=%x cba2r=%x sctlr=%x\n", b, read32 (smmu, 0x1000 + 4 * b),
++                read32 (smmu, 0x1800 + 4 * b), read32 (smmu + (pages + b) * 4096, 0));
++      ++shown;
++    }
+     panic ("NATIVE_UFS smmu: %s slot=%u smr=%x s2cr=%x", plan.error, plan.slot, plan.smr, plan.s2cr);
+   }
+   unsigned bank = plan.bank, index = plan.slot;
+@@ -1005,6 +1022,9 @@ static bool hostInterruptMode (void);
  static void hostWaitCompletion (unsigned slot, uint32_t seen, uint64_t started);
  static void hostWaitDone (uint64_t started);
  static uint64_t hostDmaAddress (const void *va);
@@ -27,7 +50,7 @@ index e9dcbd4..dd35c3e 100644
  #include "RootCommands.h"
  
  // ---- Completion interrupt ------------------------------------------------------------------------------------------
-@@ -2887,8 +2891,77 @@ static void mediaReportThread (void *, wait_result_t)
+@@ -2887,8 +2907,77 @@ static void mediaReportThread (void *, wait_result_t)
    panic ("%s", gMediaReport);
  }
  
@@ -105,7 +128,7 @@ index e9dcbd4..dd35c3e 100644
    unsigned probe = 0, rootMode = 0;
    PE_parse_boot_argn ("native-ufs-probe", &probe, sizeof (probe));
    PE_parse_boot_argn ("native-ufs-root", &rootMode, sizeof (rootMode));
-@@ -2897,6 +2970,9 @@ bool NativeUfs::start (IOService *provider)
+@@ -2897,6 +2986,9 @@ bool NativeUfs::start (IOService *provider)
        rootPartition[0] != '\0') {
      gRootPartitionName = rootPartition;
    }
@@ -331,6 +354,46 @@ index 235b05b..7386a21 100644
    gRootDiagnostic.first = layout->userdataFirst;
    gRootDiagnostic.last = layout->userdataLast;
    gRootDiagnostic.stage = "root manifest";
+diff --git a/SmmuTakeover.h b/SmmuTakeover.h
+index c30f5a9..908a4ce 100644
+--- a/SmmuTakeover.h
++++ b/SmmuTakeover.h
+@@ -19,7 +19,8 @@ static unsigned ufsSmmuAddressBits(unsigned code)
+ }
+ // One attempt with a given context bank (counted from the top). The caller falls back to lower banks when this one is held by another stream.
+ template <class Read>
+-static UfsSmmuPlan planUfsSmmuBank(uint16_t stream, uint64_t dma, uint64_t bytes, Read read, unsigned bankFromTop)
++static UfsSmmuPlan planUfsSmmuBank(uint16_t stream, uint64_t dma, uint64_t bytes, Read read, unsigned bankFromTop,
++                                   bool loaderBank = false)
+ {
+   UfsSmmuPlan p;
+   uint32_t idr0 = read(0x20), idr2 = read(0x28);
+@@ -41,7 +42,7 @@ static UfsSmmuPlan planUfsSmmuBank(uint16_t stream, uint64_t dma, uint64_t bytes
+     p.error = "unsupported SMMU geometry"; return p;
+   }
+   if (count > 128) count = 128; // Firmware's reliably accessible groups only.
+-  if (bankFromTop >= banks - 1) {p.error = "no free context bank"; return p;}
++  if (bankFromTop >= (loaderBank ? banks : banks - 1)) {p.error = "no free context bank"; return p;}
+   p.bank = banks - 1 - bankFromTop;
+   unsigned matches = 0;
+   for (unsigned i = 0; i < count; ++i) {
+@@ -96,6 +97,16 @@ static UfsSmmuPlan planUfsSmmu(uint16_t stream, uint64_t dma, uint64_t bytes, Re
+     if (!next.error) return next;
+     if (!retryable(next.error)) break;
+   }
++  // TB520FU: the boot loaders may leave our stream on a low context bank. Adopt that bank only if it passes every
++  // check of a reused bank: one exact stream entry of translation type, no other stream, translation off.
++  if (!__builtin_strcmp(first.error, "conflicting UFS stream mapping") && !((first.smr >> 16) & 0x7fff) &&
++      !((first.s2cr >> 16) & 3)) {
++    unsigned banks = read(0x24) & 255, bank = first.s2cr & 255;
++    if (bank < banks) {
++      UfsSmmuPlan own = planUfsSmmuBank(stream, dma, bytes, read, banks - 1 - bank, true);
++      if (!own.error && own.reuse) return own;
++    }
++  }
+   return first;
+ }
+ 
 diff --git a/tests/ReadOnlyFile.cpp b/tests/ReadOnlyFile.cpp
 new file mode 100644
 index 0000000..43255ed
@@ -451,3 +514,22 @@ index 0000000..43255ed
 +  reset(); assert(ufs_test_read(0,kFileFirst,1,buf.data())!=0 && doorbells==0);
 +  puts("PASS: read-only gate over all request types, no write/flush/RPMB doorbell, file-only reads across extents, bad maps refused");
 +}
+diff --git a/tests/SmmuTakeover.cpp b/tests/SmmuTakeover.cpp
+index bc94443..3f45ce0 100644
+--- a/tests/SmmuTakeover.cpp
++++ b/tests/SmmuTakeover.cpp
+@@ -26,6 +26,14 @@ int main()
+   // Our stream already mapped to the fallback bank by an earlier run (the top bank held by another stream): reused, not refused.
+   reset(); r[0x800/4]=0x80000061; r[0xc00/4]=69; r[0x804/4]=0x80000060; r[0xc04/4]=68; r[(0x1000+4*68)/4]=0x10000;
+   p=plan(); assert(!p.error && p.reuse && p.bank==68 && p.slot==1);
++  // A loader left our stream on a low bank in bypass: that bank is adopted, bank 0 included. Not if it translates,
++  // is shared with another stream, or has no stage 1 bypass type.
++  for(unsigned b : {0U,1U}) {
++    reset(); r[0x800/4]=0x80000060; r[0xc00/4]=b; r[0x1000/4+b]=0x10000;
++    p=plan(); assert(!p.error && p.reuse && p.bank==b && p.slot==0);
++    r[(128+b)*4096/4]=1; assert(plan().error); r[(128+b)*4096/4]=0;
++    r[0x804/4]=0x80000061; r[0xc04/4]=b; assert(plan().error);
++  }
+   reset(); r[0x800/4]=0x80010060; r[0xc00/4]=69; assert(plan().error);
+   reset(); r[0x800/4]=0x80008060; r[0xc00/4]=1; assert(!plan().error); // Distinct 16-bit SID.
+   reset(); r[(128+69)*4096/4]=1; p=plan(); assert(!p.error && p.bank==68); // translating top bank: use the next one
