@@ -28,9 +28,11 @@ jobs:
       - name: Sources
         run: |
           git clone -q https://github.com/nfe613920-cmyk/UniXNU-TB520FU framework
+          git -C framework fetch -q origin "$FRAMEWORK_REF"
           git -C framework checkout -q "$FRAMEWORK_REF"
           git -C framework submodule update -q --init --recursive
           git clone -q https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device device
+          git -C device fetch -q origin "$DEVICE_REF"
           git -C device checkout -q "$DEVICE_REF"
           git -C device submodule update -q --init --recursive
           mkdir -p logs
