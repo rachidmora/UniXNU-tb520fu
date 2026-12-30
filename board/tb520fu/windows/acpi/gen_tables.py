@@ -116,10 +116,46 @@ def gpu():
                   name(b"_CRS", b"\x11" + package_length(len(crs) + 2) + b"\x0a" + bytes([len(crs)]) + crs))
 
 
-def dsdt(storage=False, usb_host=False):
+def integer(v):
+    if v < 2:
+        return bytes([v])
+    for prefix, size in ((0x0A, 1), (0x0B, 2), (0x0C, 4)):
+        if v < 1 << (8 * size):
+            return bytes([prefix]) + v.to_bytes(size, "little")
+    raise ValueError(v)
+
+
+def package(items):
+    body = bytes([len(items)]) + b"".join(items)
+    return b"\x12" + package_length(len(body)) + body
+
+
+def register(space, width, access, address):
+    """ResourceTemplate () { Register (...) } as a buffer."""
+    res = struct.pack("<BHBBBBQ", 0x82, 12, space, width, 0, access, address) + b"\x79\x00"
+    body = b"\x0a" + bytes([len(res)]) + res
+    return b"\x11" + package_length(len(body)) + body
+
+
+def lpi(uid):
+    """CPU idle states: WFI and core power collapse (PSCI 0x40000004), values as in TB710FU-WOA (same SoC)."""
+    residency, latency, label = (6700, 750, b"Silver.PC") if uid < 2 else (8136, 1200, b"Gold.PC") if uid < 7 \
+        else (7480, 1200, b"Prime.PC")
+    empty = register(0x00, 0, 0, 0)
+
+    def state(numbers, entry, text):
+        return package([integer(n) for n in numbers] + [register(0x7F, 0x20, 0x03, entry), empty, empty,
+                                                       b"\x0d" + text + b"\x00"])
+    return package([integer(0), integer(0), integer(2), state((1, 1, 1, 0, 0, 0), 0xFFFFFFFF, b"WFI"),
+                    state((residency, latency, 1, 1, 0, 0), 0x40000004, label)])
+
+
+def dsdt(storage=False, usb_host=False, idle=False):
     devices = b""
     for uid in range(len(MPIDRS)):
         body = b"CPU%X" % uid + b"\x08_HID\x0dACPI0007\x00" + b"\x08_UID\x0c" + struct.pack("<I", uid)
+        if idle:
+            body += name(b"_LPI", lpi(uid))
         devices += b"\x5b\x82" + package_length(len(body)) + body
     body = b"KBD0" + b"\x08_HID\x0dTBKB0520\x00" + b"\x08_UID\x00"
     devices += b"\x5b\x82" + package_length(len(body)) + body
@@ -140,7 +176,8 @@ def main():
     p.add_argument("--out", required=True, type=Path)
     out = p.parse_args().out
     out.mkdir(parents=True, exist_ok=True)
-    for name, data in (("FACP", fadt()), ("APIC", madt()), ("GTDT", gtdt()), ("DSDT", dsdt()), ("DSDT-storage", dsdt(True)), ("DSDT-usb", dsdt(True, True))):
+    for name, data in (("FACP", fadt()), ("APIC", madt()), ("GTDT", gtdt()), ("DSDT", dsdt()), ("DSDT-storage", dsdt(True)), ("DSDT-usb", dsdt(True, True)),
+                       ("DSDT-idle", dsdt(True, True, True))):
         assert sum(data) % 256 == 0 and struct.unpack_from("<I", data, 4)[0] == len(data), name
         (out / f"{name}.aml").write_bytes(data)
         print(name, len(data), "bytes, checksum ok")

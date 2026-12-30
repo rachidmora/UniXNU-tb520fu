@@ -168,6 +168,9 @@ storage() {
   if [ "${WINDOWS_USB:-0}" = 1 ]; then
     cp "$HERE/Platforms/Lenovo/tb520fuPkg/AcpiTables/DSDT-usb.aml" "$MU/Platforms/Lenovo/tb520fuPkg/AcpiTables/DSDT.aml"
   fi
+  if [ "${WINDOWS_IDLE:-0}" = 1 ]; then
+    cp "$HERE/Platforms/Lenovo/tb520fuPkg/AcpiTables/DSDT-idle.aml" "$MU/Platforms/Lenovo/tb520fuPkg/AcpiTables/DSDT.aml"
+  fi
   if [ "${WINDOWS_ADSP:-0}" = 1 ]; then
     python3 -I "$HERE/patches/uefipil-adsp-by-name.py" "$MU/Binaries/tb520fu/RawFiles/uefipil.cfg" "${ADSP_PARTITION:-modem_b}"
   fi
@@ -195,5 +198,7 @@ windows_wifi() { WINDOWS_UFS=1; WINDOWS_WIFI=1; ACPI=1; IMAGE=uefi-windows-wifi;
 windows_adsp() { WINDOWS_UFS=1; WINDOWS_WIFI=1; WINDOWS_ADSP=1; ACPI=1; IMAGE=uefi-windows-adsp; storage; }
 # The ADSP image plus USB host for Windows. New and untested: separate file, test with fastboot boot.
 windows_usb() { WINDOWS_USB=1; WINDOWS_UFS=1; WINDOWS_WIFI=1; WINDOWS_ADSP=1; ACPI=1; IMAGE=uefi-windows-usb; storage; }
+# The USB image plus CPU idle states (_LPI). New and untested: separate file, test with fastboot boot.
+windows_idle() { WINDOWS_IDLE=1; WINDOWS_USB=1; WINDOWS_UFS=1; WINDOWS_WIFI=1; WINDOWS_ADSP=1; ACPI=1; IMAGE=uefi-windows-idle; storage; }
 
-case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; usblog) usblog ;; native) native ;; rail) rail ;; marks) marks ;; ramdisk) ramdisk ;; storage) storage ;; windows) windows ;; windows-wifi) windows_wifi ;; windows-adsp) windows_adsp ;; windows-usb) windows_usb ;; *) echo "usage: $0 prepare|dtb|build|usblog|native|rail|marks|ramdisk|storage|windows|windows-wifi|windows-adsp|windows-usb"; exit 2 ;; esac
+case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; usblog) usblog ;; native) native ;; rail) rail ;; marks) marks ;; ramdisk) ramdisk ;; storage) storage ;; windows) windows ;; windows-wifi) windows_wifi ;; windows-adsp) windows_adsp ;; windows-usb) windows_usb ;; windows-idle) windows_idle ;; *) echo "usage: $0 prepare|dtb|build|usblog|native|rail|marks|ramdisk|storage|windows|windows-wifi|windows-adsp|windows-usb|windows-idle"; exit 2 ;; esac
