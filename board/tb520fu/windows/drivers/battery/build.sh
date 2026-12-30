@@ -13,13 +13,14 @@ T=$(mktemp -d "$WORK/batt.XXXXXX"); S="$WORK/src/drivers/tb710batt"
 trap 'rm -rf "$T"; rm -f "$S/tb520batt.c"' EXIT
 python3 -I "$HERE/port_batt.py" "$S/tb710batt.c" "$S/tb520batt.c"
 lib() { find "$WORK/wdk" -type f -iname "$1" -ipath "*arm64*" -print -quit; }
-NT=$(lib ntoskrnl.lib); BC=$(lib battc.lib)
-[ -n "$NT" ] && [ -n "$BC" ] || { echo "ntoskrnl.lib or battc.lib not found in $WORK/wdk" >&2; exit 1; }
+LIBS=(); for l in ntoskrnl.lib hal.lib battc.lib wdmsec.lib; do
+  x=$(lib $l); [ -n "$x" ] || { echo "$l not found in $WORK/wdk" >&2; exit 1; }; LIBS+=("$x")
+done
 clang --target=aarch64-pc-windows-msvc -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -fno-exceptions \
   -mno-outline-atomics -mgeneral-regs-only -c "$S/tb520batt.c" -o "$T/tb710batt.obj"
 mkdir "$T/pkg"
 lld-link /DRIVER:WDM /SUBSYSTEM:NATIVE,10.0 /ENTRY:DriverEntry /NODEFAULTLIB /MACHINE:ARM64 /DYNAMICBASE /TSAWARE:NO /Brepro \
-  /RELEASE /OPT:REF /OPT:ICF /OUT:"$T/pkg/tb710batt.sys" "$T/tb710batt.obj" "$NT" "$BC"
+  /RELEASE /OPT:REF /OPT:ICF /OUT:"$T/pkg/tb710batt.sys" "$T/tb710batt.obj" "${LIBS[@]}"
 cp "$S/tb710batt.inf" "$T/pkg/"
 # Their install script signs inside Windows. Changed: Windows starts in 2024 here, so the certificate must begin before that.
 python3 -I - "$S/install_batt.ps1" "$T/pkg/install_batt.ps1" <<'PY'
