@@ -1,0 +1,74 @@
+name: TB520FU kernel (Linux, nfe613920 port)
+# Builds the kernel of nfe613920-cmyk/UniXNU-TB520FU on a Linux runner.
+# Public repository: only text logs are uploaded, never a kernel, kernelcache, IPSW or firmware.
+on:
+  workflow_dispatch:
+  push:
+    branches: [tb520fu-board-profile]
+    paths: ['.github/workflows/tb520fu-linux-kernel.yml']
+concurrency:
+  group: tb520fu-linux-kernel
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  FRAMEWORK_REF: 8177f94
+  DEVICE_REF: c4c4674
+  UNIXNU_TOOLCHAIN: /opt/unixnu-linux
+  CLANG_BIN: /usr/lib/llvm-18/bin
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: Sources
+        run: |
+          git clone -q https://github.com/nfe613920-cmyk/UniXNU-TB520FU framework
+          git -C framework checkout -q "$FRAMEWORK_REF"
+          git clone -q https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device device
+          git -C device checkout -q "$DEVICE_REF"
+          mkdir -p logs
+      - name: Restore toolchain
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /opt/unixnu-linux
+          key: unixnu-tc-${{ env.FRAMEWORK_REF }}-v1
+      - name: Toolchain (first time takes long)
+        working-directory: framework
+        run: |
+          set -o pipefail
+          sudo apt-get update -qq
+          sudo -E python3 scripts/linux/setup-toolchain.py 2>&1 | tee ../logs/toolchain.log
+      - name: Save toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /opt/unixnu-linux
+          key: unixnu-tc-${{ env.FRAMEWORK_REF }}-v1
+      - name: Configure and fetch
+        working-directory: framework
+        run: |
+          set -o pipefail
+          ./unixnu defconfig tb520fu_macos_defconfig -D ../device --os macos-27.3-26C5035r 2>&1 | tee ../logs/defconfig.log
+          ./unixnu fetch 2>&1 | tee ../logs/fetch.log
+      - name: Kernel
+        working-directory: framework
+        run: |
+          set -o pipefail
+          ./unixnu build kernel 2>&1 | tee ../logs/kernel.log
+      - name: Collect logs
+        if: always()
+        run: |
+          find framework/out -name '*.log' -size -20M -exec sh -c 'for f; do cp "$f" "logs/$(echo "$f" | tr / _)"; done' sh {} + 2>/dev/null || true
+          df -h / | tee logs/disk.log
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs
+          path: logs/*.log
