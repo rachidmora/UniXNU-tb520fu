@@ -54,6 +54,7 @@
   DEFINE PAD_WINDOWS_UFS         = 0
   DEFINE PAD_WINDOWS_WIFI        = 0
   DEFINE PAD_WINDOWS_ADSP        = 0
+  DEFINE PAD_WINDOWS_USB         = 0
   DEFINE PAD_CHARGER_ADSP        = 0
   DEFINE PAD_UFS_BOOT            = 0
   DEFINE PAD_UFS_STOCK_HEAP       = 0
@@ -188,7 +189,10 @@
   tb520fuPkg/Drivers/PadWifiDxe/PadWifiDxe.inf
 !endif
 !if $(PAD_WINDOWS_ADSP) == 1
-  tb520fuPkg/Drivers/PadAdspDxe/PadAdspDxe.inf
+  tb520fuPkg/Drivers/PadAdspDxe/PadAdspDxe.inf {
+    <BuildOptions>
+      *_*_AARCH64_CC_FLAGS = -DPAD_WINDOWS_USB=$(PAD_WINDOWS_USB)
+  }
 !endif
   UniXNUPkg/Application/UniXNU/UniXNU.inf
   UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf

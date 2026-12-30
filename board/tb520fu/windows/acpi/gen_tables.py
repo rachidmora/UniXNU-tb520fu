@@ -96,6 +96,14 @@ def buttons():
                   name(b"_CRS", b"\x11" + package_length(len(crs) + 2) + b"\x0a" + bytes([len(crs)]) + crs))
 
 
+def usb():
+    """USB-C controller as plain xHCI, resources as USB0 in TB710FU-WOA (same SoC). PadAdspDxe switches it to host."""
+    crs = struct.pack("<BHBII", 0x86, 9, 1, 0x0A600000, 0x000FC100)     # Memory32Fixed, read/write
+    crs += struct.pack("<BHBBI", 0x89, 6, 0x09, 1, 165) + b"\x79\x00"   # Interrupt: level, active high, shared
+    return device(b"USB0", name(b"_HID", b"\x0dPNP0D10\x00") + name(b"_UID", b"\x00") + name(b"_CCA", b"\x00") +
+                  name(b"_CRS", b"\x11" + package_length(len(crs) + 2) + b"\x0a" + bytes([len(crs)]) + crs))
+
+
 def gpu():
     """Adreno 750 and display engine, resources and order as GPU0 in TB710FU-WOA (GSIV 332); driver in drivers/gpu."""
     crs = b""
@@ -108,7 +116,7 @@ def gpu():
                   name(b"_CRS", b"\x11" + package_length(len(crs) + 2) + b"\x0a" + bytes([len(crs)]) + crs))
 
 
-def dsdt(storage=False):
+def dsdt(storage=False, usb_host=False):
     devices = b""
     for uid in range(len(MPIDRS)):
         body = b"CPU%X" % uid + b"\x08_HID\x0dACPI0007\x00" + b"\x08_UID\x0c" + struct.pack("<I", uid)
@@ -121,6 +129,8 @@ def dsdt(storage=False):
         devices += ufs()
         devices += buttons()
         devices += gpu()
+    if usb_host:
+        devices += usb()
     body = b"\\_SB_" + devices
     return table(b"DSDT", 2, b"\x10" + package_length(len(body)) + body)
 
@@ -130,7 +140,7 @@ def main():
     p.add_argument("--out", required=True, type=Path)
     out = p.parse_args().out
     out.mkdir(parents=True, exist_ok=True)
-    for name, data in (("FACP", fadt()), ("APIC", madt()), ("GTDT", gtdt()), ("DSDT", dsdt()), ("DSDT-storage", dsdt(True))):
+    for name, data in (("FACP", fadt()), ("APIC", madt()), ("GTDT", gtdt()), ("DSDT", dsdt()), ("DSDT-storage", dsdt(True)), ("DSDT-usb", dsdt(True, True))):
         assert sum(data) % 256 == 0 and struct.unpack_from("<I", data, 4)[0] == len(data), name
         (out / f"{name}.aml").write_bytes(data)
         print(name, len(data), "bytes, checksum ok")

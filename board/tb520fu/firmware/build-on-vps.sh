@@ -159,10 +159,14 @@ storage() {
          -e "s/DEFINE PAD_WINDOWS_UFS *= 0/DEFINE PAD_WINDOWS_UFS         = ${WINDOWS_UFS:-0}/" \
          -e "s/DEFINE PAD_WINDOWS_WIFI *= 0/DEFINE PAD_WINDOWS_WIFI        = ${WINDOWS_WIFI:-0}/" \
          -e "s/DEFINE PAD_WINDOWS_ADSP *= 0/DEFINE PAD_WINDOWS_ADSP        = ${WINDOWS_ADSP:-0}/" \
+         -e "s/DEFINE PAD_WINDOWS_USB *= 0/DEFINE PAD_WINDOWS_USB         = ${WINDOWS_USB:-0}/" \
          -e "s/DEFINE PAD_KEYS *= 0/DEFINE PAD_KEYS                = ${KEYS:-1}/" "$D"
   if [ "${WINDOWS_UFS:-0}" = 1 ]; then
     # only in the Mu tree; prepare() copies the table without storage back before every other build
     cp "$HERE/Platforms/Lenovo/tb520fuPkg/AcpiTables/DSDT-storage.aml" "$MU/Platforms/Lenovo/tb520fuPkg/AcpiTables/DSDT.aml"
+  fi
+  if [ "${WINDOWS_USB:-0}" = 1 ]; then
+    cp "$HERE/Platforms/Lenovo/tb520fuPkg/AcpiTables/DSDT-usb.aml" "$MU/Platforms/Lenovo/tb520fuPkg/AcpiTables/DSDT.aml"
   fi
   if [ "${WINDOWS_ADSP:-0}" = 1 ]; then
     python3 -I "$HERE/patches/uefipil-adsp-by-name.py" "$MU/Binaries/tb520fu/RawFiles/uefipil.cfg" "${ADSP_PARTITION:-modem_b}"
@@ -189,5 +193,7 @@ windows() { WINDOWS_UFS=1; ACPI=1; IMAGE=uefi-windows; storage; }
 windows_wifi() { WINDOWS_UFS=1; WINDOWS_WIFI=1; ACPI=1; IMAGE=uefi-windows-wifi; storage; }
 # Wi-Fi image plus the ADSP start before Windows (battery, charging, USB power). Separate file: test with fastboot boot.
 windows_adsp() { WINDOWS_UFS=1; WINDOWS_WIFI=1; WINDOWS_ADSP=1; ACPI=1; IMAGE=uefi-windows-adsp; storage; }
+# The ADSP image plus USB host for Windows. New and untested: separate file, test with fastboot boot.
+windows_usb() { WINDOWS_USB=1; WINDOWS_UFS=1; WINDOWS_WIFI=1; WINDOWS_ADSP=1; ACPI=1; IMAGE=uefi-windows-usb; storage; }
 
-case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; usblog) usblog ;; native) native ;; rail) rail ;; marks) marks ;; ramdisk) ramdisk ;; storage) storage ;; windows) windows ;; windows-wifi) windows_wifi ;; windows-adsp) windows_adsp ;; *) echo "usage: $0 prepare|dtb|build|usblog|native|rail|marks|ramdisk|storage|windows|windows-wifi"; exit 2 ;; esac
+case "${1:-}" in prepare) prepare ;; dtb) dtb ;; build) build ;; usblog) usblog ;; native) native ;; rail) rail ;; marks) marks ;; ramdisk) ramdisk ;; storage) storage ;; windows) windows ;; windows-wifi) windows_wifi ;; windows-adsp) windows_adsp ;; windows-usb) windows_usb ;; *) echo "usage: $0 prepare|dtb|build|usblog|native|rail|marks|ramdisk|storage|windows|windows-wifi|windows-adsp|windows-usb"; exit 2 ;; esac

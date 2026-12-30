@@ -18,6 +18,7 @@
   BaseMemoryLib
   DebugLib
   DevicePathLib
+  IoLib
   UefiBootServicesTableLib
   UefiDriverEntryPoint
   UefiLib

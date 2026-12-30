@@ -10,6 +10,7 @@
 #include <Library/BaseMemoryLib.h>
 #include <Library/DebugLib.h>
 #include <Library/DevicePathLib.h>
+#include <Library/IoLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
 #include <Protocol/BlockIo.h>
@@ -156,6 +157,34 @@ WaitForReader (VOID)
   gBS->CloseEvent (Events[1]);
 }
 
+#if PAD_WINDOWS_USB
+#define DWC3_BASE      0x0A600000
+#define DWC3_GCTL      (DWC3_BASE + 0xC110)
+#define DWC3_GSNPSID   (DWC3_BASE + 0xC120)
+#define DWC3_PRTCAP    (3U << 12)
+#define DWC3_HOST      (1U << 12)
+
+// The firmware leaves the USB-C controller in device mode (fastboot). Windows only drives it as a host.
+STATIC VOID
+SwitchUsbToHost (VOID)
+{
+  UINT32 Id;
+  UINT32 Before;
+
+  Print (L"USB: reading the controller...\n");
+  Id = MmioRead32 (DWC3_GSNPSID);
+  Before = MmioRead32 (DWC3_GCTL);
+  Print (L"USB: id %08x xhci %08x gctl %08x\n", Id, MmioRead32 (DWC3_BASE), Before);
+  if ((Id >> 16) != 0x5533 && (Id >> 16) != 0x3331 && (Id >> 16) != 0x3332) {
+    Print (L"USB: not the expected controller, left unchanged\n");
+    return;
+  }
+  MmioWrite32 (DWC3_GCTL, (Before & ~DWC3_PRTCAP) | DWC3_HOST);
+  gBS->Stall (100000);
+  Print (L"USB: host mode, gctl %08x\n", MmioRead32 (DWC3_GCTL));
+}
+#endif
+
 STATIC VOID
 StartAdsp (VOID)
 {
@@ -179,6 +208,9 @@ StartAdsp (VOID)
     ShowFirmwareVolumes ();
   }
   DEBUG ((DEBUG_ERROR, "PadAdspDxe: ADSP start returned %r\n", Status));
+#if PAD_WINDOWS_USB
+  SwitchUsbToHost ();
+#endif
   WaitForReader ();
 }
 
