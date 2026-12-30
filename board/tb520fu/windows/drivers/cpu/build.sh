@@ -15,6 +15,14 @@ lib() { find "$WORK/wdk" -type f -iname "$1" -ipath "*arm64*" -print -quit; }
 LIBS=(); for l in ntoskrnl.lib hal.lib; do
   x=$(lib $l); [ -n "$x" ] || { echo "$l not found in $WORK/wdk" >&2; exit 1; }; LIBS+=("$x")
 done
+# Their CPU names are long (\_SB.SYSM.CLUS.CPU0); ours are \_SB.CPU0, one character under their minimum length.
+python3 -I - "$S/pep_logic.h" <<'PY'
+import sys
+s = open(sys.argv[1], 'rb').read()
+old = b'charCount < 10u'
+assert s.count(old) == 1, 'pep_logic.h changed'
+open(sys.argv[1], 'wb').write(s.replace(old, b'charCount < 9u'))
+PY
 clang --target=aarch64-pc-windows-msvc -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -fno-exceptions \
   -mno-outline-atomics -mgeneral-regs-only -c "$S/tb710pep.c" -o "$T/tb710pep.obj"
 mkdir "$T/pkg"
