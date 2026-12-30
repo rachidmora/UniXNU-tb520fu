@@ -18,6 +18,14 @@ LIBS=(); for l in ntoskrnl.lib hal.lib battc.lib wdmsec.lib bufferoverflowfastfa
 done
 clang --target=aarch64-pc-windows-msvc -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -fno-exceptions \
   -mno-outline-atomics -mgeneral-regs-only -c "$S/tb520batt.c" -o "$T/tb710batt.obj"
+# wdmsec.lib was built with stack checks. Find the kernel library that holds their helper functions.
+COOKIE=
+while IFS= read -r f; do
+  if llvm-nm --defined-only "$f" 2>/dev/null | grep -E ' [Tt] __security_push_cookie$' >/dev/null; then COOKIE=$f; break; fi
+done < <(find "$WORK/wdk" -type f -iname '*.lib' -ipath '*arm64*' | sort)
+[ -n "$COOKIE" ] || { echo "no library in $WORK/wdk has __security_push_cookie" >&2; exit 1; }
+echo "stack check helpers: ${COOKIE#$WORK/wdk/}"
+LIBS+=("$COOKIE")
 mkdir "$T/pkg"
 lld-link /DRIVER:WDM /SUBSYSTEM:NATIVE,10.0 /ENTRY:DriverEntry /NODEFAULTLIB /MACHINE:ARM64 /DYNAMICBASE /TSAWARE:NO /Brepro \
   /RELEASE /OPT:REF /OPT:ICF /OUT:"$T/pkg/tb710batt.sys" "$T/tb710batt.obj" "${LIBS[@]}"
