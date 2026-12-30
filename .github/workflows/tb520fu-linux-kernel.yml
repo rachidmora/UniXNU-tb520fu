@@ -12,8 +12,8 @@ concurrency:
 permissions:
   contents: read
 env:
-  FRAMEWORK_REF: 8177f94
-  DEVICE_REF: c4c4674
+  FRAMEWORK_REF: 3de9aa3c3f7d85db5a03e8f38a7c7552c939a116
+  DEVICE_REF: 88a410cbdda511466cc20c1f9eeb80fcc07a5a2f
   UNIXNU_TOOLCHAIN: /opt/unixnu-linux
   CLANG_BIN: /usr/lib/llvm-18/bin
 jobs:
@@ -29,8 +29,10 @@ jobs:
         run: |
           git clone -q https://github.com/nfe613920-cmyk/UniXNU-TB520FU framework
           git -C framework checkout -q "$FRAMEWORK_REF"
+          git -C framework submodule update -q --init --recursive
           git clone -q https://github.com/nfe613920-cmyk/UniXNU-tb520fu-device device
           git -C device checkout -q "$DEVICE_REF"
+          git -C device submodule update -q --init --recursive
           mkdir -p logs
       - name: Restore toolchain
         id: cache
@@ -43,28 +45,57 @@ jobs:
         run: |
           set -o pipefail
           sudo apt-get update -qq
-          sudo -E python3 scripts/linux/setup-toolchain.py 2>&1 | tee ../logs/toolchain.log
+          sudo apt-get install -y -qq build-essential cmake ninja-build clang-18 llvm-18 lld-18 nasm acpica-tools device-tree-compiler mtools dosfstools zstd
+          sudo -E python3 scripts/linux/setup-toolchain.py --package-manager apt -j 4 2>&1 | tee ../logs/toolchain.log
       - name: Save toolchain
         if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: /opt/unixnu-linux
           key: unixnu-tc-${{ env.FRAMEWORK_REF }}-v1
-      - name: Configure and fetch
+      - name: Restore arm64e clang
+        id: arm
+        uses: actions/cache/restore@v4
+        with:
+          path: llvm-arm64e
+          key: llvm-arm64e-${{ env.DEVICE_REF }}-v1
+      - name: arm64e clang (tutorial step 3)
+        if: steps.arm.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          L="$RUNNER_TEMP/llvm-project"
+          git clone -q --filter=blob:none --no-checkout https://github.com/llvm/llvm-project.git "$L"
+          git -C "$L" checkout -q --detach 58c46bae21181fb4240cf964461bea738d96d50e
+          for p in framework/scripts/linux/llvm-xnu-builtin-type.patch device/patches/llvm/0001-llvm-ptrauth-null-values.patch device/patches/llvm/0002-arm64e-kernel-abi.patch; do
+            git -C "$L" apply "$PWD/$p"
+          done
+          cmake -G Ninja -S "$L/llvm" -B "$RUNNER_TEMP/obj" -DCMAKE_BUILD_TYPE=Release -DLLVM_ENABLE_PROJECTS=clang -DLLVM_TARGETS_TO_BUILD=AArch64 -DLLVM_ENABLE_ASSERTIONS=ON -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_PARALLEL_LINK_JOBS=1 -DCMAKE_INSTALL_PREFIX="$PWD/llvm-arm64e"
+          ninja -C "$RUNNER_TEMP/obj" -j4 install-clang install-clang-resource-headers 2>&1 | tee logs/llvm.log | grep -E '^\[[0-9]*00/|error' || true
+          test -x llvm-arm64e/bin/clang
+          rm -rf "$RUNNER_TEMP/obj" "$L"
+      - name: Save arm64e clang
+        if: steps.arm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: llvm-arm64e
+          key: llvm-arm64e-${{ env.DEVICE_REF }}-v1
+      - name: Configure, fetch and kernel
         working-directory: framework
         run: |
           set -o pipefail
-          ./unixnu defconfig tb520fu_macos_defconfig -D ../device --os macos-27.3-26C5035r 2>&1 | tee ../logs/defconfig.log
-          ./unixnu fetch 2>&1 | tee ../logs/fetch.log
-      - name: Kernel
-        working-directory: framework
-        run: |
-          set -o pipefail
-          ./unixnu build kernel 2>&1 | tee ../logs/kernel.log
+          export CROSS_CLANG="$GITHUB_WORKSPACE/llvm-arm64e/bin/clang" UNIXNU_OUT="$GITHUB_WORKSPACE/out" UNIXNU_DEVICE="$GITHUB_WORKSPACE/device"
+          OS=macos-27.3-26C5035r
+          CFG="$GITHUB_WORKSPACE/unixnu.local.toml"
+          printf '[build]\ndevice = "device"\nipsw = "UniversalMac_27.3_26C5035r_Restore.ipsw"\nkernelcache = "out/ipsw/26C5035r/kernelcache.decompressed"\ngpu_backend = "native"\njobs = 4\ntarget = "DEBUG"\n' > "$CFG"
+          export UNIXNU_IPSW=$(sed -n 's/^"url" = "\(.*UniversalMac.*\)"/\1/p' profiles/os/$OS/profile.toml)
+          ./unixnu defconfig tb520fu_macos_defconfig -D "$UNIXNU_DEVICE" --os $OS --config "$CFG" 2>&1 | tee ../logs/defconfig.log
+          ./unixnu fetch --os $OS --config "$CFG" 2>&1 | tee ../logs/fetch.log
+          ./unixnu ipsw fetch KernelCache --os $OS --config "$CFG" 2>&1 | tee ../logs/ipsw.log
+          ./unixnu kernel --config "$CFG" 2>&1 | tee ../logs/kernel.log
       - name: Collect logs
         if: always()
         run: |
-          find framework/out -name '*.log' -size -20M -exec sh -c 'for f; do cp "$f" "logs/$(echo "$f" | tr / _)"; done' sh {} + 2>/dev/null || true
+          find out framework/out -name '*.log' -size -20M -exec sh -c 'for f; do cp "$f" "logs/$(echo "$f" | tr / _)"; done' sh {} + 2>/dev/null || true
           df -h / | tee logs/disk.log
       - name: Upload logs
         if: always()
